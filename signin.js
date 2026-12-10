@@ -98,16 +98,14 @@
 
       // Correct only if the account exists AND the password matches (or verified by server)
       if (serverUser || (account && account.passwordHash === hash)) {
-        localStorage.setItem('athletiq:session', keyOf(email));  // remember who signed in
-        if (serverUser && !account) {
+        localStorage.setItem('athletiq:session', keyOf(email));
+        if (serverUser) {
           await store.set(keyOf(email), {
-            name: serverUser.name,
-            role: serverUser.role,
-            passwordHash: hash,
-            createdAt: serverUser.createdAt
+            ...serverUser,
+            passwordHash: hash
           });
         }
-        window.location.href = 'home.html';                      // go to the home page
+        window.location.href = 'home.html';
         return;
       }
 
@@ -130,22 +128,16 @@
     if (e.key === 'Enter') $('signin-btn').click();
   });
 
-  if ($('demo-signin-btn')) {
-    $('demo-signin-btn').onclick = function () {
-      localStorage.setItem('athletiq:session', 'alex@athletiq.com');
-      if (!localStorage.getItem('athletiq:alex@athletiq.com')) {
-        localStorage.setItem('athletiq:alex@athletiq.com', JSON.stringify({
-          name: 'Alex Morgan',
-          role: 'player',
-          sport: 'Football',
-          location: 'Los Angeles, USA',
-          team: 'AthletIQ FC',
-          createdAt: new Date().toISOString()
-        }));
-      }
-      window.location.href = 'home.html';
-    };
-  }
+  // Load real community stats
+  (async function loadStats() {
+    if (!window.AthletIQ_API) return;
+    try {
+      var stats = await window.AthletIQ_API.getStats();
+      if ($('statPlayers')) $('statPlayers').textContent = stats.players || 0;
+      if ($('statCoaches')) $('statCoaches').textContent = stats.coaches || 0;
+      if ($('statAgencies')) $('statAgencies').textContent = stats.agencies || 0;
+    } catch (e) {}
+  })();
   }
 
   /* ---------- CREATE ACCOUNT ---------- */

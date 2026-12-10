@@ -1,34 +1,18 @@
 (function () {
     let sessionEmail = localStorage.getItem("athletiq:session");
     if (!sessionEmail) {
-        sessionEmail = "alex@athletiq.com";
-        localStorage.setItem("athletiq:session", sessionEmail);
-    }
-
-    if (!localStorage.getItem("athletiq:" + sessionEmail)) {
-        localStorage.setItem("athletiq:" + sessionEmail, JSON.stringify({
-            name: "Alex Morgan",
-            role: "player",
-            sport: "Football",
-            position: "Center Forward / Striker",
-            height: "5'11\" (180 cm)",
-            weight: "75 kg",
-            dominant: "Right Foot",
-            location: "Los Angeles, USA",
-            team: "AthletIQ FC",
-            experience: "Professional",
-            bio: "Passionate football striker focused on clinical finishing, tactical discipline, and exploring professional trial invitations and club opportunities.",
-            createdAt: new Date().toISOString()
-        }));
+        window.location.href = "signin.html";
+        return;
     }
 
     const raw = localStorage.getItem("athletiq:" + sessionEmail);
-    const account = raw ? JSON.parse(raw) : { name: "Alex Morgan", role: "player" };
+    let account = raw ? JSON.parse(raw) : { name: sessionEmail.split("@")[0], role: "player", location: "India" };
 
     // --- DOM Elements ---
     const profAvatar = document.getElementById("profAvatar");
     const profName = document.getElementById("profName");
     const profRole = document.getElementById("profRole");
+    const profGender = document.getElementById("profGender");
     const profSport = document.getElementById("profSport");
     const profPosition = document.getElementById("profPosition");
     const profLocation = document.getElementById("profLocation");
@@ -52,7 +36,11 @@
 
     const editName = document.getElementById("editName");
     const editRole = document.getElementById("editRole");
+    const editGender = document.getElementById("editGender");
     const editSport = document.getElementById("editSport");
+    if (window.AthletIQ_Sports && editSport) {
+        window.AthletIQ_Sports.populateSelect(editSport, { includeEmpty: true, emptyLabel: "Select Sport / Esport" });
+    }
     const editPosition = document.getElementById("editPosition");
     const editHeight = document.getElementById("editHeight");
     const editWeight = document.getElementById("editWeight");
@@ -104,15 +92,32 @@
         profName.textContent = account.name || "Athlete";
         profRole.textContent = account.role || "Player";
         profRole.className = "badge-role " + (account.role || "player");
-        profSport.textContent = account.sport || "Football";
-        profPosition.textContent = account.position || "Striker / Forward";
-        profLocation.innerHTML = `<i class="fa-solid fa-location-dot"></i> ${account.location || "Location not set"}`;
+
+        if (profGender) {
+            if (account.gender) {
+                profGender.textContent = account.gender;
+                profGender.hidden = false;
+            } else {
+                profGender.hidden = true;
+            }
+        }
+
+        profSport.textContent = account.sport || "Sport not set";
+        if (profPosition) {
+            if (account.position) {
+                profPosition.textContent = account.position;
+                profPosition.hidden = false;
+            } else {
+                profPosition.hidden = true;
+            }
+        }
+        profLocation.innerHTML = `<i class="fa-solid fa-location-dot"></i> ${account.location || "India"}`;
         profBio.textContent = account.bio || "No bio added yet. Click 'Edit Profile' to customize your athletic portfolio.";
 
-        if (profHeight) profHeight.textContent = account.height || "5'11\" (180 cm)";
-        if (profWeight) profWeight.textContent = account.weight || "75 kg";
-        if (profDominant) profDominant.textContent = account.dominant || "Right";
-        if (profTeam) profTeam.textContent = account.team || "Independent / Free Agent";
+        if (profHeight) profHeight.textContent = account.height || "—";
+        if (profWeight) profWeight.textContent = account.weight || "—";
+        if (profDominant) profDominant.textContent = account.dominant || "—";
+        if (profTeam) profTeam.textContent = account.team || "—";
         if (profEmail) profEmail.textContent = sessionEmail;
 
         if (account.createdAt && statMemberSince) {
@@ -206,13 +211,14 @@
         btnEditProfile.onclick = () => {
             editName.value = account.name || "";
             editRole.value = account.role || "player";
-            editSport.value = account.sport || "Football";
-            editPosition.value = account.position || "Striker / CF";
-            editHeight.value = account.height || "5'11\" (180 cm)";
-            editWeight.value = account.weight || "75 kg";
-            editDominant.value = account.dominant || "Right Foot";
-            editTeam.value = account.team || "AthletIQ FC";
-            editLocation.value = account.location || "Los Angeles, USA";
+            if (editGender) editGender.value = account.gender || "";
+            editSport.value = account.sport || "";
+            editPosition.value = account.position || "";
+            editHeight.value = account.height || "";
+            editWeight.value = account.weight || "";
+            editDominant.value = account.dominant || "";
+            editTeam.value = account.team || "";
+            editLocation.value = account.location || "India";
             editBio.value = account.bio || "";
             editModal.hidden = false;
         };
@@ -223,7 +229,7 @@
         });
 
         if (btnSaveProfile) {
-            btnSaveProfile.onclick = () => {
+            btnSaveProfile.onclick = async () => {
                 const name = editName.value.trim();
                 if (name.length < 2) {
                     alert("Please enter a valid name.");
@@ -232,16 +238,25 @@
 
                 account.name = name;
                 account.role = editRole.value;
+                if (editGender) account.gender = editGender.value;
                 account.sport = editSport.value.trim();
                 account.position = editPosition.value.trim();
                 account.height = editHeight.value.trim();
                 account.weight = editWeight.value.trim();
                 account.dominant = editDominant.value.trim();
                 account.team = editTeam.value.trim();
-                account.location = editLocation.value.trim();
+                account.location = editLocation.value.trim() || "India";
                 account.bio = editBio.value.trim();
 
                 localStorage.setItem("athletiq:" + sessionEmail, JSON.stringify(account));
+                if (window.AthletIQ_API) {
+                    try {
+                        await window.AthletIQ_API.updateProfile({
+                            email: sessionEmail,
+                            ...account
+                        });
+                    } catch (e) {}
+                }
                 editModal.hidden = true;
                 renderProfile();
             };
@@ -284,4 +299,14 @@
 
     renderProfile();
     renderMyPosts();
+
+    if (window.AthletIQ_API) {
+        window.AthletIQ_API.getProfile(sessionEmail).then(serverProfile => {
+            if (serverProfile && serverProfile.email) {
+                account = { ...account, ...serverProfile };
+                localStorage.setItem("athletiq:" + sessionEmail, JSON.stringify(account));
+                renderProfile();
+            }
+        }).catch(() => {});
+    }
 })();

@@ -1,86 +1,17 @@
 // --- Authentication & Session Check ---
 let sessionEmail = localStorage.getItem("athletiq:session");
-if (!sessionEmail) {
-    sessionEmail = "alex@athletiq.com";
-    localStorage.setItem("athletiq:session", sessionEmail);
+if (sessionEmail === "null" || sessionEmail === "undefined") {
+    localStorage.removeItem("athletiq:session");
+    sessionEmail = "";
 }
+const isGuest = !sessionEmail;
 
-// Ensure demo user exists
-if (!localStorage.getItem("athletiq:" + sessionEmail)) {
-    localStorage.setItem("athletiq:" + sessionEmail, JSON.stringify({
-        name: "Alex Morgan",
-        role: "player",
-        sport: "Football",
-        location: "Los Angeles, USA",
-        team: "AthletIQ FC",
-        experience: "Professional",
-        bio: "Passionate football striker exploring opportunities, matches, and coach connections on AthletIQ.",
-        createdAt: new Date().toISOString()
-    }));
-}
-
-// Seed sample community posts if feed is empty
-if (!localStorage.getItem("athletiq:posts")) {
-    localStorage.setItem("athletiq:posts", JSON.stringify([
-        {
-            id: 1001,
-            email: "marcus@athletiq.com",
-            author: "Marcus Vance",
-            role: "player",
-            sport: "Football",
-            text: "Great training session today! Focusing on agility drills and quick sprint transitions. Looking forward to our showcase match this weekend! ⚽🔥",
-            mediaType: "",
-            likes: 14,
-            likedBy: [],
-            comments: [
-                { author: "Coach Davis", text: "Keep that intensity up, Marcus!", createdAt: new Date().toISOString() }
-            ],
-            createdAt: new Date(Date.now() - 3600000 * 4).toISOString()
-        },
-        {
-            id: 1002,
-            email: "coach.davis@athletiq.com",
-            author: "Coach Davis",
-            role: "coach",
-            sport: "Basketball",
-            text: "Open basketball trials and high-performance development clinics are starting this Thursday. Open to all aspiring college players! Send me a direct message if interested. 🏀🏆",
-            mediaType: "",
-            likes: 29,
-            likedBy: [],
-            comments: [],
-            createdAt: new Date(Date.now() - 3600000 * 2).toISOString()
-        }
-    ]));
-}
-
-// Seed sample users for Connect and Messages if needed
-if (!localStorage.getItem("athletiq:marcus@athletiq.com")) {
-    localStorage.setItem("athletiq:marcus@athletiq.com", JSON.stringify({
-        name: "Marcus Vance",
-        role: "player",
-        sport: "Football",
-        location: "London, UK",
-        team: "North FC",
-        experience: "Semi-Pro",
-        bio: "Speedy winger looking for club opportunities.",
-        createdAt: new Date().toISOString()
-    }));
-}
-if (!localStorage.getItem("athletiq:coach.davis@athletiq.com")) {
-    localStorage.setItem("athletiq:coach.davis@athletiq.com", JSON.stringify({
-        name: "Coach Davis",
-        role: "coach",
-        sport: "Basketball",
-        location: "Chicago, USA",
-        team: "Windy City Academy",
-        experience: "12 years coaching",
-        bio: "Head coach helping youth athletes reach collegiate levels.",
-        createdAt: new Date().toISOString()
-    }));
-}
-
-const rawAccount = localStorage.getItem("athletiq:" + sessionEmail);
-const currentAccount = rawAccount ? JSON.parse(rawAccount) : { name: "Alex Morgan", role: "player" };
+const rawAccount = sessionEmail ? localStorage.getItem("athletiq:" + sessionEmail) : null;
+let currentAccount = rawAccount
+    ? JSON.parse(rawAccount)
+    : (sessionEmail
+        ? { name: sessionEmail.split("@")[0], role: "player", location: "India" }
+        : { name: "Guest Visitor", role: "guest", location: "India" });
 
 initHomePage();
 
@@ -124,8 +55,51 @@ function initHomePage() {
         homeRoleBadge.className = "badge-role " + (currentAccount.role || "player");
     }
     if (homeSub) {
-        homeSub.textContent = (currentAccount.sport || "All Sports") + " · " + (currentAccount.location || "Global");
+        if (isGuest) {
+            homeSub.textContent = "India · Sign in to post & connect";
+            const profLink = document.querySelector('.user-summary-body a[href="profile.html"]');
+            if (profLink) {
+                profLink.href = "signin.html";
+                profLink.innerHTML = '<i class="fa-solid fa-right-to-bracket"></i> Sign In / Join';
+            }
+        } else {
+            const sportLabel = currentAccount.sport ? currentAccount.sport : "Sport not set";
+            const locLabel = currentAccount.location ? currentAccount.location : "India";
+            homeSub.textContent = sportLabel + " · " + locLabel;
+        }
     }
+
+    if (window.AthletIQ_Sports && quickPostSport) {
+        window.AthletIQ_Sports.populateSelect(quickPostSport, { includeAll: false });
+    }
+
+    // Load real upcoming events into right-side widget
+    (async function loadUpcomingEventsWidget() {
+        const widget = document.getElementById("homeUpcomingEvents");
+        if (!widget || !window.AthletIQ_API) return;
+        try {
+            const events = await window.AthletIQ_API.getEvents("all", "all", sessionEmail);
+            if (!events || events.length === 0) return;
+            widget.innerHTML = "";
+            events.slice(0, 3).forEach(ev => {
+                const d = new Date(ev.eventDate);
+                const day = isNaN(d) ? "--" : String(d.getDate()).padStart(2, "0");
+                const mon = isNaN(d) ? "EVT" : d.toLocaleString("en", { month: "short" }).toUpperCase();
+                const item = document.createElement("div");
+                item.className = "trial-item";
+                item.innerHTML = `
+                    <div class="trial-date"><strong>${day}</strong><span>${mon}</span></div>
+                    <div class="trial-info">
+                        <h5>${ev.title}</h5>
+                        <span class="trial-meta">${ev.sport} · ${ev.location} · ${ev.attendeeCount} joined</span>
+                    </div>
+                `;
+                item.style.cursor = "pointer";
+                item.onclick = () => { window.location.href = "events.html"; };
+                widget.appendChild(item);
+            });
+        } catch (e) {}
+    })();
 
     // Populate stats
     function updateProfileStats() {

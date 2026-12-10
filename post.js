@@ -8,21 +8,16 @@ var MAX_VIDEO_MB = 50;
 // 1. WHO IS SIGNED IN?
 var email = localStorage.getItem('athletiq:session');
 if (!email) {
-  email = 'alex@athletiq.com';
-  localStorage.setItem('athletiq:session', email);
-}
-
-if (!localStorage.getItem('athletiq:' + email)) {
-  localStorage.setItem('athletiq:' + email, JSON.stringify({
-    name: 'Alex Morgan',
-    role: 'player',
-    sport: 'Football',
-    createdAt: new Date().toISOString()
-  }));
+  window.location.href = 'signin.html';
+  throw new Error('Redirecting to sign in');
 }
 
 var raw = localStorage.getItem('athletiq:' + email);
-var account = raw ? JSON.parse(raw) : { name: 'Alex Morgan', role: 'player' };
+var account = raw ? JSON.parse(raw) : { name: email.split('@')[0], role: 'player', location: 'India' };
+
+if (window.AthletIQ_Sports && document.getElementById('sport')) {
+  window.AthletIQ_Sports.populateSelect(document.getElementById('sport'), { includeAll: false, includeEmpty: true, emptyLabel: 'All sports & esports' });
+}
 
 setupNav();
 startPage();

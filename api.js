@@ -28,18 +28,19 @@
   window.AthletIQ_API = {
     isServerActive: isHttp,
 
+    async getStats() {
+      return await apiFetch('/api/stats');
+    },
+
     // --- Auth ---
-    async register(name, email, role, password) {
-      try {
-        const res = await apiFetch('/api/auth/register', {
-          method: 'POST',
-          body: JSON.stringify({ name, email, role, password })
-        });
-        return res;
-      } catch (err) {
-        if (!isHttp) throw err;
-        throw err;
-      }
+    async register(payload) {
+      const body = typeof payload === 'string'
+        ? { name: arguments[0], email: arguments[1], role: arguments[2], password: arguments[3] }
+        : payload;
+      return await apiFetch('/api/auth/register', {
+        method: 'POST',
+        body: JSON.stringify(body)
+      });
     },
 
     async login(email, password) {
@@ -132,6 +133,31 @@
       } catch (err) {
         return null;
       }
+    },
+
+    // --- Events ---
+    async getEvents(sport = 'all', type = 'all', email = '') {
+      return await apiFetch(`/api/events?sport=${encodeURIComponent(sport)}&type=${encodeURIComponent(type)}&email=${encodeURIComponent(email)}`);
+    },
+
+    async createEvent(eventData) {
+      return await apiFetch('/api/events', {
+        method: 'POST',
+        body: JSON.stringify(eventData)
+      });
+    },
+
+    async toggleEventRegister(eventId, userEmail, userName) {
+      return await apiFetch(`/api/events/${eventId}/register`, {
+        method: 'POST',
+        body: JSON.stringify({ userEmail, userName })
+      });
+    },
+
+    async deleteEvent(eventId, email) {
+      return await apiFetch(`/api/events/${eventId}?email=${encodeURIComponent(email)}`, {
+        method: 'DELETE'
+      });
     }
   };
 })();

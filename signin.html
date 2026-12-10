@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AthletIQ – Sign In</title>
+  <link rel="stylesheet" href="theme.css">
   <link rel="stylesheet" href="signin.css">
 </head>
 <body class="dark-mode">
@@ -13,24 +14,24 @@
     <!-- LEFT BRAND PANEL -->
     <div class="brand-panel">
       <div class="brand-panel-inner">
-        <a href="AthletIQ.html" class="brand-logo">Athlet<span>IQ</span></a>
+        <a href="index.html" class="brand-logo">Athlet<span>IQ</span></a>
         <div class="brand-tagline">
-          <h2>Your Athletic Journey<br>Starts Here.</h2>
-          <p>Connect with coaches, scouts, and elite athletes. Showcase your talent and get discovered.</p>
+          <h2 data-i18n="si_brand_title">Your Athletic Journey Starts Here.</h2>
+          <p data-i18n="si_brand_sub">Connect with coaches, scouts, and elite athletes across India and beyond.</p>
         </div>
         <div class="brand-stats">
           <div class="stat-item">
-            <span class="stat-num">12K+</span>
+            <span class="stat-num" id="statPlayers">0</span>
             <span class="stat-label">Athletes</span>
           </div>
           <div class="stat-divider"></div>
           <div class="stat-item">
-            <span class="stat-num">3K+</span>
+            <span class="stat-num" id="statCoaches">0</span>
             <span class="stat-label">Coaches</span>
           </div>
           <div class="stat-divider"></div>
           <div class="stat-item">
-            <span class="stat-num">500+</span>
+            <span class="stat-num" id="statAgencies">0</span>
             <span class="stat-label">Agencies</span>
           </div>
         </div>
@@ -47,18 +48,18 @@
       <div class="form-panel-inner">
 
         <!-- Mobile logo -->
-        <a href="AthletIQ.html" class="mobile-logo">Athlet<span>IQ</span></a>
+        <a href="index.html" class="mobile-logo">Athlet<span>IQ</span></a>
 
         <div class="form-header">
-          <h1>Welcome back</h1>
-          <p>Sign in to your AthletIQ account</p>
+          <h1 data-i18n="si_welcome">Welcome back</h1>
+          <p data-i18n="si_sub">Sign in to your AthletIQ account</p>
         </div>
 
         <!-- SIGN IN FORM -->
         <div id="panel-signin" class="auth-form">
 
           <div class="field-group">
-            <label for="si-email">Email address</label>
+            <label for="si-email" data-i18n="si_email_label">Email address</label>
             <div class="input-wrap">
               <span class="input-icon">✉</span>
               <input id="si-email" type="email" autocomplete="email" placeholder="you@example.com">
@@ -68,8 +69,8 @@
 
           <div class="field-group">
             <div class="label-row">
-              <label for="si-pw">Password</label>
-              <a href="#" class="forgot-link" onclick="return false">Forgot password?</a>
+              <label for="si-pw" data-i18n="si_pw_label">Password</label>
+              <a href="#" class="forgot-link" onclick="return false" data-i18n="si_forgot">Forgot password?</a>
             </div>
             <div class="input-wrap">
               <span class="input-icon">🔒</span>
@@ -83,20 +84,14 @@
             <label class="checkbox-label">
               <input type="checkbox" id="remember-me">
               <span class="checkbox-custom"></span>
-              Remember me
+              <span data-i18n="si_remember">Remember me</span>
             </label>
           </div>
 
-          <button class="btn-auth" id="signin-btn">Sign In</button>
+          <button class="btn-auth" id="signin-btn" data-i18n="si_btn">Sign In</button>
           <div class="msg" id="signin-msg" hidden></div>
 
-          <div class="divider"><span>or</span></div>
-
-          <button class="btn-demo" id="demo-signin-btn" type="button">
-            <span>⚡</span> Continue as Demo Athlete
-          </button>
-
-          <p class="switch-link">Don't have an account? <a href="create_acc.html">Create one →</a></p>
+          <p class="switch-link"><span data-i18n="si_no_acc">Don't have an account?</span> <a href="create_acc.html" data-i18n="si_create_link">Create one →</a></p>
         </div>
 
         <!-- ALREADY SIGNED IN -->
@@ -116,6 +111,7 @@
   </div>
 
   <script src="api.js"></script>
+  <script src="i18n.js"></script>
   <script src="signin.js"></script>
 </body>
 </html>

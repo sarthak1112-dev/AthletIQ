@@ -17,28 +17,28 @@
     <!-- LEFT BRAND PANEL -->
     <aside class="brand-panel">
       <div class="brand-panel-inner">
-        <a href="AthletIQ.html" class="brand-logo">Athlet<span>IQ</span></a>
+        <a href="index.html" class="brand-logo">Athlet<span>IQ</span></a>
 
         <div class="brand-tagline">
-          <h2>Build your athlete profile.</h2>
-          <p>Join players, coaches and agencies already networking on AthletIQ. It takes a minute.</p>
+          <h2 data-i18n="ca_brand_title">Build your athlete profile.</h2>
+          <p data-i18n="ca_brand_sub">Join real players, coaches and agencies across India on AthletIQ. Verified profiles only.</p>
         </div>
 
         <div class="brand-art" role="img" aria-label="Athletes from different sports in motion"></div>
 
         <div class="brand-stats">
           <div class="stat-item">
-            <span class="stat-num">12K+</span>
+            <span class="stat-num" id="statPlayers">0</span>
             <span class="stat-label">Athletes</span>
           </div>
           <div class="stat-divider"></div>
           <div class="stat-item">
-            <span class="stat-num">3K+</span>
+            <span class="stat-num" id="statCoaches">0</span>
             <span class="stat-label">Coaches</span>
           </div>
           <div class="stat-divider"></div>
           <div class="stat-item">
-            <span class="stat-num">500+</span>
+            <span class="stat-num" id="statAgencies">0</span>
             <span class="stat-label">Agencies</span>
           </div>
         </div>
@@ -49,24 +49,24 @@
     <main class="form-panel">
       <div class="form-panel-inner">
 
-        <a href="AthletIQ.html" class="mobile-logo">Athlet<span>IQ</span></a>
+        <a href="index.html" class="mobile-logo">Athlet<span>IQ</span></a>
 
         <div class="form-card">
           <div class="form-header">
-            <h1>Join AthletIQ</h1>
-            <p>Create your account or check whether one already exists.</p>
+            <h1 data-i18n="ca_title">Join AthletIQ</h1>
+            <p data-i18n="ca_sub">Create your account or check whether one already exists.</p>
           </div>
 
           <div class="tabs" role="tablist">
-            <button type="button" role="tab" id="tab-create" aria-selected="true">Create account</button>
-            <button type="button" role="tab" id="tab-check" aria-selected="false">Check account</button>
+            <button type="button" role="tab" id="tab-create" aria-selected="true" data-i18n="ca_tab_create">Create account</button>
+            <button type="button" role="tab" id="tab-check" aria-selected="false" data-i18n="ca_tab_check">Check account</button>
           </div>
 
           <!-- Create account -->
           <div class="auth-form" id="panel-create">
 
             <div class="field-group">
-              <label for="name">Full name</label>
+              <label for="name" data-i18n="ca_name">Full name</label>
               <div class="input-wrap">
                 <i class="fa-solid fa-user input-icon"></i>
                 <input id="name" autocomplete="name" placeholder="Alex Morgan">
@@ -96,6 +96,21 @@
             </div>
 
             <div class="field-group">
+              <label for="gender" data-i18n="ca_gender">Gender</label>
+              <div class="input-wrap">
+                <i class="fa-solid fa-venus-mars input-icon"></i>
+                <select id="gender">
+                  <option value="">Select gender</option>
+                  <option value="Male">Male</option>
+                  <option value="Female">Female</option>
+                  <option value="Non-binary">Non-binary</option>
+                  <option value="Prefer not to say">Prefer not to say</option>
+                </select>
+              </div>
+              <div class="err" id="e-gender"></div>
+            </div>
+
+            <div class="field-group">
               <label for="pw">Password</label>
               <div class="input-wrap">
                 <i class="fa-solid fa-lock input-icon"></i>
@@ -119,10 +134,10 @@
               <div class="err" id="e-pw2"></div>
             </div>
 
-            <button class="btn-auth" id="create-btn" type="button">Create account</button>
+            <button class="btn-auth" id="create-btn" type="button" data-i18n="ca_btn">Create account</button>
             <div class="msg" id="create-msg" hidden></div>
 
-            <p class="switch-link">Already have an account? <a href="signin.html">Sign in</a></p>
+            <p class="switch-link"><span data-i18n="ca_has_acc">Already have an account?</span> <a href="signin.html" data-i18n="nav_signin">Sign in</a></p>
           </div>
 
           <!-- Check account -->
@@ -141,14 +156,13 @@
           </div>
         </div>
 
-        <p class="hint">Demo mode: accounts are also saved in this browser (localStorage).</p>
-
       </div>
     </main>
 
   </div>
 
   <script src="api.js"></script>
+  <script src="i18n.js"></script>
   <script src="create_acc.js"></script>
 </body>
 </html>

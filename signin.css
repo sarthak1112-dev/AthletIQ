@@ -1,60 +1,56 @@
 /* ==========================================================================
    SIGN IN PAGE — AthletIQ
-   Theme: Jet Black + Crimson Red
+   Uses theme.css variables for unified Light & Dark Mode
    ========================================================================== */
 
 :root {
-  --brand: #e63946;
-  --brand-hover: #cc2f3b;
-  --brand-glow: rgba(230, 57, 70, 0.3);
-  --brand-subtle: rgba(230, 57, 70, 0.1);
-  --brand-border: rgba(230, 57, 70, 0.4);
+  --brand: var(--brand-primary, #10b981);
 }
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
 html, body {
   height: 100%;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Inter', Roboto, sans-serif;
+  font-family: var(--font-family, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Inter', Roboto, sans-serif);
   -webkit-font-smoothing: antialiased;
-}
-
-body.dark-mode {
-  background: #0a0a0a;
-  color: #fff;
 }
 
 /* ── LAYOUT ── */
 .auth-layout {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(340px, 45%) 1fr;
   min-height: 100vh;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
 }
 
 /* ── LEFT BRAND PANEL ── */
 .brand-panel {
-  width: 45%;
-  background: #111111;
+  width: 100%;
+  background: var(--bg-surface);
   position: relative;
   overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-right: 1px solid #1e1e1e;
+  border-right: 1px solid var(--border-color);
 }
 
 .brand-panel::before {
   content: '';
   position: absolute;
   inset: 0;
-  background: radial-gradient(ellipse 60% 50% at 30% 40%, rgba(230,57,70,0.18) 0%, transparent 70%);
+  background: radial-gradient(ellipse 65% 55% at 30% 40%, rgba(16, 185, 129, 0.16) 0%, transparent 70%),
+              radial-gradient(ellipse 50% 45% at 80% 80%, rgba(6, 182, 212, 0.12) 0%, transparent 70%);
   pointer-events: none;
 }
 
 .brand-panel-inner {
   position: relative;
   z-index: 1;
-  padding: 60px 50px;
-  max-width: 480px;
+  padding: 40px 36px;
+  max-width: 460px;
   width: 100%;
 }
 
@@ -62,10 +58,10 @@ body.dark-mode {
   display: inline-block;
   font-size: 32px;
   font-weight: 900;
-  color: #fff;
+  color: var(--text-main);
   text-decoration: none;
   letter-spacing: -1px;
-  margin-bottom: 64px;
+  margin-bottom: 36px;
 }
 
 .brand-logo span {
@@ -74,10 +70,12 @@ body.dark-mode {
 }
 
 .brand-tagline h2 {
-  font-size: 38px;
+  font-size: clamp(26px, 3vw, 36px);
   font-weight: 800;
   line-height: 1.15;
-  color: #fff;
+  color: var(--text-main);
+  margin-bottom: 14px;
+}
   margin-bottom: 16px;
   letter-spacing: -0.5px;
 }
@@ -85,7 +83,7 @@ body.dark-mode {
 .brand-tagline p {
   font-size: 15px;
   line-height: 1.65;
-  color: #888;
+  color: var(--text-secondary);
   max-width: 360px;
 }
 
@@ -94,8 +92,8 @@ body.dark-mode {
   align-items: center;
   gap: 0;
   margin-top: 56px;
-  background: rgba(255,255,255,0.03);
-  border: 1px solid #222;
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-color);
   border-radius: 16px;
   padding: 24px 32px;
   backdrop-filter: blur(4px);
@@ -118,7 +116,7 @@ body.dark-mode {
   display: block;
   font-size: 11px;
   font-weight: 600;
-  color: #666;
+  color: var(--text-muted);
   text-transform: uppercase;
   letter-spacing: 0.8px;
   margin-top: 4px;
@@ -127,7 +125,7 @@ body.dark-mode {
 .stat-divider {
   width: 1px;
   height: 36px;
-  background: #2a2a2a;
+  background: var(--border-color);
 }
 
 /* Decorative circles */
@@ -135,32 +133,37 @@ body.dark-mode {
 .deco-circle {
   position: absolute;
   border-radius: 50%;
-  border: 1px solid rgba(230,57,70,0.12);
+  border: 1px solid rgba(16, 185, 129, 0.14);
 }
 .c1 { width: 400px; height: 400px; bottom: -120px; right: -100px; }
-.c2 { width: 240px; height: 240px; bottom: -60px; right: -40px; border-color: rgba(230,57,70,0.2); }
-.c3 { width: 120px; height: 120px; bottom: 0; right: 20px; background: rgba(230,57,70,0.04); }
+.c2 { width: 240px; height: 240px; bottom: -60px; right: -40px; border-color: rgba(6, 182, 212, 0.22); }
+.c3 { width: 120px; height: 120px; bottom: 0; right: 20px; background: rgba(16, 185, 129, 0.05); }
 
 /* ── RIGHT FORM PANEL ── */
 .form-panel {
-  flex: 1;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #0a0a0a;
-  padding: 40px 24px;
+  background: transparent;
+  padding: 32px 24px;
+  min-width: 0;
 }
 
 .form-panel-inner {
   width: 100%;
-  max-width: 420px;
+  max-width: 430px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 18px;
+  padding: 32px 28px;
+  box-shadow: var(--shadow-lg);
 }
 
 .mobile-logo {
   display: none;
   font-size: 26px;
   font-weight: 900;
-  color: #fff;
+  color: var(--text-main);
   text-decoration: none;
   margin-bottom: 32px;
 }
@@ -173,14 +176,14 @@ body.dark-mode {
 .form-header h1 {
   font-size: 30px;
   font-weight: 800;
-  color: #fff;
+  color: var(--text-main);
   letter-spacing: -0.5px;
   margin-bottom: 8px;
 }
 
 .form-header p {
   font-size: 14px;
-  color: #666;
+  color: var(--text-secondary);
 }
 
 /* ── FORM FIELDS ── */
@@ -194,7 +197,7 @@ body.dark-mode {
   display: block;
   font-size: 13px;
   font-weight: 600;
-  color: #ccc;
+  color: var(--text-secondary);
   margin-bottom: 8px;
 }
 
@@ -222,17 +225,17 @@ body.dark-mode {
 .input-wrap input {
   width: 100%;
   padding: 13px 16px 13px 44px;
-  background: #141414;
-  border: 1.5px solid #262626;
+  background: var(--input-bg);
+  border: 1.5px solid var(--border-color);
   border-radius: 12px;
-  color: #fff;
+  color: var(--text-main);
   font-size: 14px;
   font-family: inherit;
   outline: none;
   transition: border-color 0.2s, box-shadow 0.2s;
 }
 
-.input-wrap input::placeholder { color: #444; }
+.input-wrap input::placeholder { color: var(--text-muted); }
 
 .input-wrap input:focus {
   border-color: var(--brand);
@@ -273,7 +276,7 @@ body.dark-mode {
   gap: 10px;
   cursor: pointer;
   font-size: 13px;
-  color: #888;
+  color: var(--text-secondary);
   user-select: none;
 }
 
@@ -282,9 +285,9 @@ body.dark-mode {
 .checkbox-custom {
   width: 18px;
   height: 18px;
-  border: 1.5px solid #333;
+  border: 1.5px solid var(--border-color);
   border-radius: 5px;
-  background: #141414;
+  background: var(--input-bg);
   flex-shrink: 0;
   transition: all 0.2s;
   position: relative;
@@ -311,7 +314,7 @@ body.dark-mode {
 .btn-auth {
   width: 100%;
   padding: 14px;
-  background: var(--brand);
+  background: var(--brand-gradient, linear-gradient(135deg, #10b981 0%, #06b6d4 100%));
   color: #fff;
   font-size: 15px;
   font-weight: 700;
@@ -324,9 +327,9 @@ body.dark-mode {
 }
 
 .btn-auth:hover {
-  background: var(--brand-hover);
+  filter: brightness(1.08);
   transform: translateY(-1px);
-  box-shadow: 0 6px 28px rgba(230,57,70,0.4);
+  box-shadow: 0 6px 28px var(--brand-glow);
 }
 
 .btn-auth:active { transform: translateY(0); }
@@ -336,7 +339,7 @@ body.dark-mode {
   align-items: center;
   gap: 12px;
   margin: 20px 0;
-  color: #333;
+  color: var(--text-muted);
   font-size: 12px;
   font-weight: 600;
   text-transform: uppercase;
@@ -348,17 +351,17 @@ body.dark-mode {
   content: '';
   flex: 1;
   height: 1px;
-  background: #222;
+  background: var(--border-color);
 }
 
 .btn-demo {
   width: 100%;
   padding: 13px;
   background: transparent;
-  color: #aaa;
+  color: var(--text-secondary);
   font-size: 14px;
   font-weight: 600;
-  border: 1.5px solid #262626;
+  border: 1.5px solid var(--border-color);
   border-radius: 12px;
   cursor: pointer;
   transition: all 0.2s ease;
@@ -379,7 +382,7 @@ body.dark-mode {
   text-align: center;
   margin-top: 24px;
   font-size: 13px;
-  color: #555;
+  color: var(--text-secondary);
 }
 
 .switch-link a {
@@ -434,18 +437,27 @@ body.dark-mode {
 .welcome-box h2 {
   font-size: 22px;
   font-weight: 700;
-  color: #fff;
+  color: var(--text-main);
   margin-bottom: 8px;
 }
 
 .welcome-box p {
   font-size: 13px;
-  color: #888;
+  color: var(--text-secondary);
 }
 
 /* ── RESPONSIVE ── */
-@media (max-width: 768px) {
+@media (max-width: 900px) {
+  .auth-layout {
+    grid-template-columns: 1fr;
+  }
   .brand-panel { display: none; }
   .mobile-logo { display: block; }
-  .form-panel { background: #0a0a0a; }
+  .form-panel {
+    background: transparent;
+    padding: 24px 16px;
+  }
+  .form-panel-inner {
+    padding: 24px 20px;
+  }
 }

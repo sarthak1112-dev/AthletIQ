@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AthletIQ – Sports &amp; Esports Events</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.css"
+        integrity="sha512-Z0kTB03S7BU+JFU0nw9mjSBcRnZm2Bvm0tzOX9/OuOuz01XQfOpa0w/N9u6Jf2f1OAdegdIPWZ9nIZZ+keEvBw=="
+        crossorigin="anonymous" referrerpolicy="no-referrer">
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="events.css">
+</head>
+<body class="dark-mode">
+
+  <!-- TOP APP NAVIGATION -->
+  <header class="app-nav">
+    <a href="home.html" class="nav-brand">
+      Athlet<span>IQ</span>
+      <span class="brand-badge">Events</span>
+    </a>
+
+    <div class="nav-links">
+      <a href="home.html" class="nav-item">
+        <span class="icon"><i class="fa-solid fa-house"></i></span>
+        <span data-i18n="nav_home">Home</span>
+      </a>
+      <a href="profile.html" class="nav-item">
+        <span class="icon"><i class="fa-solid fa-user"></i></span>
+        <span data-i18n="nav_profile">Profile</span>
+      </a>
+      <a href="connect.html" class="nav-item">
+        <span class="icon"><i class="fa-solid fa-users"></i></span>
+        <span data-i18n="nav_connect">Connect</span>
+      </a>
+      <a href="events.html" class="nav-item active">
+        <span class="icon"><i class="fa-solid fa-calendar-days"></i></span>
+        <span data-i18n="nav_events">Events</span>
+      </a>
+      <a href="post.html" class="nav-item">
+        <span class="icon"><i class="fa-solid fa-circle-plus text-green"></i></span>
+        <span data-i18n="nav_post">New Post</span>
+      </a>
+      <a href="messages.html" class="nav-item">
+        <span class="icon"><i class="fa-solid fa-message"></i></span>
+        <span data-i18n="nav_messages">Messages</span>
+      </a>
+      <a href="notification.html" class="nav-item">
+        <span class="icon"><i class="fa-solid fa-bell"></i></span>
+        <span data-i18n="nav_alerts">Alerts</span>
+        <span id="notif-count" class="nav-badge" hidden>0</span>
+      </a>
+
+      <div class="nav-divider"></div>
+
+      <div class="settings-container">
+        <button class="nav-item" id="settingsBtn" style="background:none; border:none; cursor:pointer;">
+          <span class="icon"><i class="fa-solid fa-gear"></i></span>
+          <span data-i18n="nav_settings">Settings</span>
+        </button>
+        <div class="settings-dropdown" id="settingsDropdown">
+          <div class="dropdown-title">Preferences</div>
+          <div class="dropdown-item">
+            <span><i class="fa-solid fa-moon"></i> Dark Theme</span>
+            <label class="switch">
+              <input type="checkbox" id="darkModeToggle" checked>
+              <span class="switch-slider"></span>
+            </label>
+          </div>
+          <hr>
+          <div class="dropdown-item sign-out" id="signOut">
+            <span><i class="fa-solid fa-right-from-bracket"></i> Sign Out</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="events-container">
+    <section class="events-hero">
+      <div>
+        <h1 data-i18n="events_title">Sports &amp; Esports Events</h1>
+        <p data-i18n="events_sub">Discover trials, tournaments, and esports scrims across India — or host your own.</p>
+      </div>
+      <button id="btnOpenHostEvent" class="btn-primary" style="padding:10px 20px;">
+        <i class="fa-solid fa-plus"></i> <span data-i18n="events_host_btn">Host Event</span>
+      </button>
+    </section>
+
+    <section class="events-filters">
+      <select id="filterEventSport">
+        <option value="all">All Sports &amp; Esports</option>
+      </select>
+      <select id="filterEventType">
+        <option value="all">All Event Types</option>
+        <option value="Tournament">Tournament</option>
+        <option value="Trials">Trials / Selection</option>
+        <option value="Esports Scrims">Esports Scrims</option>
+        <option value="Coaching Camp">Coaching Camp</option>
+        <option value="Combine">Combine / Showcase</option>
+      </select>
+      <input id="filterEventSearch" type="search" placeholder="Search event title or city (e.g. Mumbai, BGMI)...">
+    </section>
+
+    <section id="eventsGrid" class="events-grid">
+      <p style="color:var(--text-muted);">Loading events…</p>
+    </section>
+  </main>
+
+  <!-- HOST EVENT MODAL -->
+  <div id="hostEventModal" class="modal-overlay" hidden>
+    <div class="modal-box">
+      <div class="modal-header">
+        <h2 style="margin:0; font-size:20px;">Host a Sports or Esports Event</h2>
+        <button id="closeHostModal" class="modal-close-btn">&times;</button>
+      </div>
+      <form id="hostEventForm">
+        <label for="evTitle">Event Title</label>
+        <input id="evTitle" required placeholder="e.g. Pune BGMI Squad Scrims / U-19 Cricket Trials">
+
+        <div class="modal-form-grid">
+          <div>
+            <label for="evSport">Sport / Esport</label>
+            <select id="evSport" required></select>
+          </div>
+          <div>
+            <label for="evType">Event Type</label>
+            <select id="evType" required>
+              <option value="Tournament">Tournament</option>
+              <option value="Trials">Trials / Selection</option>
+              <option value="Esports Scrims">Esports Scrims</option>
+              <option value="Coaching Camp">Coaching Camp</option>
+              <option value="Combine">Combine / Showcase</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="modal-form-grid">
+          <div>
+            <label for="evDate">Event Date</label>
+            <input id="evDate" type="date" required>
+          </div>
+          <div>
+            <label for="evLocation">Location / Online</label>
+            <input id="evLocation" value="India" placeholder="e.g. Pune, India or Online">
+          </div>
+        </div>
+
+        <label for="evMax">Max Participants (0 = Unlimited)</label>
+        <input id="evMax" type="number" min="0" value="0">
+
+        <label for="evDesc">Description &amp; Rules</label>
+        <textarea id="evDesc" rows="3" placeholder="Share eligibility, prize pool, entry details, or reporting time..."></textarea>
+
+        <button type="submit" class="btn-primary" style="width:100%; margin-top:16px; padding:12px;">
+          Publish Event
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <script src="api.js"></script>
+  <script src="i18n.js"></script>
+  <script src="notification.js"></script>
+  <script src="events.js"></script>
+</body>
+</html>

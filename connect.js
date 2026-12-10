@@ -4,21 +4,17 @@
 
   var email = localStorage.getItem('athletiq:session');
   if (!email) {
-    email = 'alex@athletiq.com';
-    localStorage.setItem('athletiq:session', email);
+    window.location.href = 'signin.html';
+    return;
   }
 
-  if (!localStorage.getItem('athletiq:' + email)) {
-    localStorage.setItem('athletiq:' + email, JSON.stringify({
-      name: 'Alex Morgan',
-      role: 'player',
-      sport: 'Football',
-      createdAt: new Date().toISOString()
-    }));
+  var filterSelect = document.getElementById('filterSportSelect');
+  if (window.AthletIQ_Sports && filterSelect) {
+    window.AthletIQ_Sports.populateSelect(filterSelect, { includeAll: true, allLabel: 'All Sports & Esports' });
   }
 
   var raw = localStorage.getItem('athletiq:' + email);
-  var me = raw ? JSON.parse(raw) : { name: 'Alex Morgan', role: 'player' };
+  var me = raw ? JSON.parse(raw) : { name: email.split('@')[0], role: 'player', location: 'India' };
 
   startPage();
 

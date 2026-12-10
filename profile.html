@@ -32,7 +32,12 @@
 
       <a href="connect.html" class="nav-item">
         <span class="icon"><i class="fa-solid fa-users"></i></span>
-        <span>Connect</span>
+        <span data-i18n="nav_connect">Connect</span>
+      </a>
+
+      <a href="events.html" class="nav-item">
+        <span class="icon"><i class="fa-solid fa-calendar-days"></i></span>
+        <span data-i18n="nav_events">Events</span>
       </a>
 
       <a href="post.html" class="nav-item">
@@ -108,32 +113,33 @@
 
         <div class="profile-badges">
           <span class="badge-role player" id="profRole">Player</span>
-          <span class="badge-sport" id="profSport">Football</span>
-          <span class="badge-sport" id="profPosition">Striker / CF</span>
-          <span class="badge-sport" id="profLocation"><i class="fa-solid fa-location-dot"></i> Worldwide</span>
+          <span class="badge-sport" id="profGender" hidden></span>
+          <span class="badge-sport" id="profSport">Sport not set</span>
+          <span class="badge-sport" id="profPosition" hidden></span>
+          <span class="badge-sport" id="profLocation"><i class="fa-solid fa-location-dot"></i> India</span>
         </div>
 
         <p class="profile-bio" id="profBio">
-          Dedicated athlete focused on high-performance training, match discipline, and seeking professional trial invitations.
+          No bio added yet. Click 'Edit Profile' to add your athletic details.
         </p>
 
         <!-- ATHLETE PHYSICAL METRICS BAR -->
         <div class="metrics-grid">
           <div class="metric-item">
             <span class="metric-label">Height</span>
-            <strong class="metric-val" id="profHeight">5'11" (180 cm)</strong>
+            <strong class="metric-val" id="profHeight">—</strong>
           </div>
           <div class="metric-item">
             <span class="metric-label">Weight</span>
-            <strong class="metric-val" id="profWeight">75 kg</strong>
+            <strong class="metric-val" id="profWeight">—</strong>
           </div>
           <div class="metric-item">
             <span class="metric-label">Dominant Foot/Hand</span>
-            <strong class="metric-val" id="profDominant">Right</strong>
+            <strong class="metric-val" id="profDominant">—</strong>
           </div>
           <div class="metric-item">
-            <span class="metric-label">Current Club</span>
-            <strong class="metric-val text-green" id="profTeam">Independent / Free Agent</strong>
+            <span class="metric-label">Current Club / Squad</span>
+            <strong class="metric-val text-green" id="profTeam">—</strong>
           </div>
         </div>
       </div>
@@ -153,7 +159,7 @@
           <div class="stat-label">Member Since</div>
         </div>
         <div class="stat-box">
-          <div class="stat-number text-green" id="statScoutViews">342</div>
+          <div class="stat-number text-green" id="statScoutViews">0</div>
           <div class="stat-label">Scout Views</div>
         </div>
       </div>
@@ -241,10 +247,10 @@
         <button class="modal-close-btn" id="closeModalBtn">&times;</button>
       </div>
       <div class="modal-body">
-        <div class="form-grid-2">
+        <div class="form-grid-3">
           <div>
             <label for="editName">Full Name</label>
-            <input id="editName" class="input-aesthetic" type="text" placeholder="Alex Morgan">
+            <input id="editName" class="input-aesthetic" type="text" placeholder="Your full name">
           </div>
           <div>
             <label for="editRole">Account Role</label>
@@ -254,27 +260,39 @@
               <option value="agency">Sports Agency</option>
             </select>
           </div>
+          <div>
+            <label for="editGender">Gender</label>
+            <select id="editGender" class="input-aesthetic">
+              <option value="">Select gender</option>
+              <option value="Male">Male</option>
+              <option value="Female">Female</option>
+              <option value="Non-binary">Non-binary</option>
+              <option value="Prefer not to say">Prefer not to say</option>
+            </select>
+          </div>
         </div>
 
         <div class="form-grid-2">
           <div>
-            <label for="editSport">Primary Sport</label>
-            <input id="editSport" class="input-aesthetic" type="text" placeholder="e.g. Football">
+            <label for="editSport">Primary Sport / Esport</label>
+            <select id="editSport" class="input-aesthetic">
+              <option value="">Select Sport / Esport</option>
+            </select>
           </div>
           <div>
-            <label for="editPosition">Position / Discipline</label>
-            <input id="editPosition" class="input-aesthetic" type="text" placeholder="e.g. Center Forward / Point Guard">
+            <label for="editPosition">Position / In-Game Role</label>
+            <input id="editPosition" class="input-aesthetic" type="text" placeholder="e.g. Batsman, Striker, IGL / Rusher">
           </div>
         </div>
 
         <div class="form-grid-3">
           <div>
             <label for="editHeight">Height</label>
-            <input id="editHeight" class="input-aesthetic" type="text" placeholder="e.g. 6'1\" (185 cm)">
+            <input id="editHeight" class="input-aesthetic" type="text" placeholder="e.g. 5'10&quot; (178 cm)">
           </div>
           <div>
             <label for="editWeight">Weight</label>
-            <input id="editWeight" class="input-aesthetic" type="text" placeholder="e.g. 78 kg">
+            <input id="editWeight" class="input-aesthetic" type="text" placeholder="e.g. 68 kg">
           </div>
           <div>
             <label for="editDominant">Foot / Hand</label>
@@ -284,12 +302,12 @@
 
         <div class="form-grid-2">
           <div>
-            <label for="editTeam">Current Team / Club</label>
-            <input id="editTeam" class="input-aesthetic" type="text" placeholder="e.g. Independent / North FC">
+            <label for="editTeam">Current Team / Squad / Clan</label>
+            <input id="editTeam" class="input-aesthetic" type="text" placeholder="e.g. Independent / Squad Name">
           </div>
           <div>
             <label for="editLocation">Location / City</label>
-            <input id="editLocation" class="input-aesthetic" type="text" placeholder="e.g. Los Angeles, USA">
+            <input id="editLocation" class="input-aesthetic" type="text" placeholder="e.g. Mumbai, India">
           </div>
         </div>
 
@@ -308,6 +326,7 @@
 
   <!-- SCRIPTS -->
   <script src="api.js"></script>
+  <script src="i18n.js"></script>
   <script src="connection.js"></script>
   <script src="notification.js"></script>
   <script src="profile.js"></script>

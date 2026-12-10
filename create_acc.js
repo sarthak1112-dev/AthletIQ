@@ -2,19 +2,26 @@
   var $ = function (id) { return document.getElementById(id); };
   var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
-  // Normalise an email so "Alex@Mail.com " and "alex@mail.com" are the same account.
   function keyOf(email) { return email.trim().toLowerCase(); }
 
-  /* ---------- Theme: same saved choice as the other pages ---------- */
+  /* ---------- Theme ---------- */
   (function applyTheme() {
     var saved = localStorage.getItem('darkMode');
     document.body.classList.toggle('dark-mode', saved === null ? true : saved === 'true');
   })();
 
-  /* ------------------------------------------------------------------
-     STORAGE LAYER
-     Only these two functions touch localStorage.
-  ------------------------------------------------------------------- */
+  /* ---------- Load Real Community Stats ---------- */
+  (async function loadStats() {
+    if (!window.AthletIQ_API) return;
+    try {
+      var stats = await window.AthletIQ_API.getStats();
+      if ($('statPlayers')) $('statPlayers').textContent = stats.players || 0;
+      if ($('statCoaches')) $('statCoaches').textContent = stats.coaches || 0;
+      if ($('statAgencies')) $('statAgencies').textContent = stats.agencies || 0;
+    } catch (e) {}
+  })();
+
+  /* ---------- Storage ---------- */
   var store = {
     get: async function (k) {
       var raw = localStorage.getItem('athletiq:' + k);
@@ -25,9 +32,6 @@
     }
   };
 
-  /* ------------------------------------------------------------------
-     PASSWORD HASH: Demo SHA-256 (matches signin.js)
-  ------------------------------------------------------------------- */
   async function hashPassword(email, password) {
     var text = keyOf(email) + ':' + password;
     var bytes = new TextEncoder().encode(text);
@@ -37,7 +41,7 @@
       .join('');
   }
 
-  /* ---------- tabs ---------- */
+  /* ---------- Tabs ---------- */
   function showTab(which) {
     var create = which === 'create';
     $('panel-create').hidden = !create;
@@ -54,7 +58,7 @@
     el.hidden = false;
   }
 
-  /* ---------- show / hide password (eye buttons) ---------- */
+  /* ---------- Show / Hide Password ---------- */
   document.querySelectorAll('.toggle-pw').forEach(function (btn) {
     btn.addEventListener('click', function () {
       var input = $(btn.getAttribute('data-target'));
@@ -66,19 +70,23 @@
     });
   });
 
-  /* ---------- create account ---------- */
+  /* ---------- Create Account ---------- */
   $('create-btn').onclick = async function () {
-    ['e-name', 'e-email', 'e-pw', 'e-pw2'].forEach(function (i) { $(i).textContent = ''; });
+    ['e-name', 'e-email', 'e-gender', 'e-pw', 'e-pw2'].forEach(function (i) {
+      if ($(i)) $(i).textContent = '';
+    });
     $('create-msg').hidden = true;
 
     var name = $('name').value.trim();
     var email = $('email').value.trim();
+    var gender = $('gender') ? $('gender').value : '';
     var pw = $('pw').value;
     var pw2 = $('pw2').value;
     var valid = true;
 
     if (name.length < 2) { $('e-name').textContent = 'Please enter your name.'; valid = false; }
     if (!EMAIL_RE.test(email)) { $('e-email').textContent = 'Enter a valid email address.'; valid = false; }
+    if (!gender) { $('e-gender').textContent = 'Please select your gender.'; valid = false; }
     if (pw.length < 8) { $('e-pw').textContent = 'Use at least 8 characters.'; valid = false; }
     if (pw !== pw2) { $('e-pw2').textContent = 'Passwords don’t match.'; valid = false; }
     if (!valid) return;
@@ -87,44 +95,46 @@
     btn.disabled = true; btn.textContent = 'Creating…';
     try {
       var key = keyOf(email);
-      var existing = await store.get(key);
-      if (existing) {
-        showMsg($('create-msg'), 'bad', 'An account with this email already exists.');
-      } else {
-        var passwordHash = await hashPassword(email, pw);
+      var passwordHash = await hashPassword(email, pw);
 
-        // Sync with backend database if running
-        if (window.AthletIQ_API) {
-          try {
-            await window.AthletIQ_API.register(name, email, $('role').value, pw);
-          } catch (apiErr) {
-            if (apiErr.message && apiErr.message.toLowerCase().includes('already exists')) {
-              showMsg($('create-msg'), 'bad', apiErr.message);
-              btn.disabled = false; btn.textContent = 'Create account';
-              return;
-            }
-          }
-        }
-
-        await store.set(key, {
+      if (window.AthletIQ_API) {
+        await window.AthletIQ_API.register({
           name: name,
+          email: email,
           role: $('role').value,
-          passwordHash: passwordHash,
-          createdAt: new Date().toISOString()
+          gender: gender,
+          password: pw,
+          location: 'India'
         });
-        showMsg($('create-msg'), 'ok', 'Account created! Welcome, ' + name.split(' ')[0] + '! You can now sign in.');
-        $('name').value = $('email').value = $('pw').value = $('pw2').value = '';
-        setTimeout(function () {
-          window.location.href = 'signin.html';
-        }, 1500);
       }
+
+      await store.set(key, {
+        name: name,
+        role: $('role').value,
+        gender: gender,
+        location: 'India',
+        sport: '',
+        position: '',
+        height: '',
+        weight: '',
+        dominant: '',
+        team: '',
+        bio: '',
+        passwordHash: passwordHash,
+        createdAt: new Date().toISOString()
+      });
+      showMsg($('create-msg'), 'ok', 'Account created! Welcome, ' + name.split(' ')[0] + '! Redirecting to sign in…');
+      $('name').value = $('email').value = $('pw').value = $('pw2').value = '';
+      setTimeout(function () {
+        window.location.href = 'signin.html';
+      }, 1500);
     } catch (e) {
-      showMsg($('create-msg'), 'info', 'Couldn’t save the account. Please try again.');
+      showMsg($('create-msg'), 'bad', (e && e.message) ? e.message : 'Couldn’t save the account. Please try again.');
     }
     btn.disabled = false; btn.textContent = 'Create account';
   };
 
-  /* ---------- check account ---------- */
+  /* ---------- Check Account ---------- */
   $('check-btn').onclick = async function () {
     $('e-check').textContent = '';
     $('check-msg').hidden = true;
@@ -134,7 +144,11 @@
     var btn = $('check-btn');
     btn.disabled = true; btn.textContent = 'Checking…';
     try {
-      var acct = await store.get(keyOf(email));
+      var acct = null;
+      if (window.AthletIQ_API) {
+        try { acct = await window.AthletIQ_API.getProfile(email); } catch (err) {}
+      }
+      if (!acct) acct = await store.get(keyOf(email));
       if (acct) {
         var roles = { player: 'player', coach: 'coach', agency: 'sports agency' };
         showMsg($('check-msg'), 'ok', 'Yes, an account exists for ' + email + ' (registered as a ' + (roles[acct.role] || 'member') + ').');

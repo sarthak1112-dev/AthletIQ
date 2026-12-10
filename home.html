@@ -32,7 +32,12 @@
 
       <a href="connect.html" class="nav-item">
         <span class="icon"><i class="fa-solid fa-users"></i></span>
-        <span>Connect</span>
+        <span data-i18n="nav_connect">Connect</span>
+      </a>
+
+      <a href="events.html" class="nav-item">
+        <span class="icon"><i class="fa-solid fa-calendar-days"></i></span>
+        <span data-i18n="nav_events">Events</span>
       </a>
 
       <a href="post.html" class="nav-item">
@@ -89,9 +94,9 @@
           <div class="user-summary-avatar" id="homeAvatar">A</div>
         </div>
         <div class="user-summary-body">
-          <h3 id="homeWelcomeTitle">Alex Morgan</h3>
+          <h3 id="homeWelcomeTitle">Athlete</h3>
           <div class="badge-role player" id="homeRoleBadge">Player</div>
-          <p class="user-summary-meta" id="homeWelcomeSub">Football · Los Angeles, USA</p>
+          <p class="user-summary-meta" id="homeWelcomeSub">India</p>
 
           <div class="user-summary-stats">
             <div class="stat-pill">
@@ -132,7 +137,7 @@
       <div class="post-creator-card">
         <div class="creator-top">
           <div class="creator-avatar" id="creatorAvatar">A</div>
-          <textarea id="quickPostText" rows="2" placeholder="Share a match update, workout highlight, or trial news..."></textarea>
+          <textarea id="quickPostText" rows="2" placeholder="Share a match update, workout highlight, or trial news..." data-i18n-placeholder="home_post_placeholder"></textarea>
         </div>
 
         <!-- Preview spot if media selected -->
@@ -149,18 +154,16 @@
             </label>
 
             <select id="quickPostSport" class="tool-select">
-              <option value="Football">⚽ Football</option>
-              <option value="Basketball">🏀 Basketball</option>
-              <option value="Tennis">🎾 Tennis</option>
-              <option value="Athletics">🏃 Track & Field</option>
               <option value="Cricket">🏏 Cricket</option>
-              <option value="Boxing">🥊 Combat Sports</option>
-              <option value="Swimming">🏊 Swimming</option>
+              <option value="Football">⚽ Football</option>
+              <option value="Free Fire">🔥 Free Fire (FF)</option>
+              <option value="BGMI">🎮 BGMI</option>
+              <option value="Valorant">🎯 Valorant (Valo)</option>
             </select>
           </div>
 
           <button id="btnPublishQuick" class="btn-primary" style="padding: 8px 22px; font-size: 13px;">
-            <i class="fa-solid fa-paper-plane"></i> Post
+            <i class="fa-solid fa-paper-plane"></i> <span data-i18n="home_post_btn">Post</span>
           </button>
         </div>
       </div>
@@ -168,11 +171,15 @@
       <!-- SPORT FILTER BAR -->
       <div class="filter-pills-bar">
         <button class="filter-pill active" data-sport="all">🔥 All Sports</button>
-        <button class="filter-pill" data-sport="Football">⚽ Football</button>
-        <button class="filter-pill" data-sport="Basketball">🏀 Basketball</button>
-        <button class="filter-pill" data-sport="Tennis">🎾 Tennis</button>
-        <button class="filter-pill" data-sport="Athletics">🏃 Athletics</button>
         <button class="filter-pill" data-sport="Cricket">🏏 Cricket</button>
+        <button class="filter-pill" data-sport="Football">⚽ Football</button>
+        <button class="filter-pill" data-sport="Free Fire">🔥 Free Fire</button>
+        <button class="filter-pill" data-sport="BGMI">🎮 BGMI</button>
+        <button class="filter-pill" data-sport="Valorant">🎯 Valorant</button>
+        <button class="filter-pill" data-sport="Badminton">🏸 Badminton</button>
+        <button class="filter-pill" data-sport="Kabaddi">🤼 Kabaddi</button>
+        <button class="filter-pill" data-sport="Basketball">🏀 Basketball</button>
+        <button class="filter-pill" data-sport="Athletics">🏃 Athletics</button>
       </div>
 
       <!-- FEED LIST -->
@@ -184,41 +191,14 @@
     <!-- RIGHT COLUMN: SPORTS WIDGETS -->
     <aside class="hub-sidebar-right">
       
-      <!-- Upcoming Academy Trials & Combines -->
+      <!-- Upcoming Events & Trials -->
       <div class="widget-card">
         <div class="widget-header">
-          <h4><i class="fa-solid fa-calendar-check text-green"></i> Upcoming Trials</h4>
-          <span class="widget-badge">Verified</span>
+          <h4><i class="fa-solid fa-calendar-check text-green"></i> Upcoming Events</h4>
+          <a href="events.html" class="widget-badge" style="text-decoration:none;">View All</a>
         </div>
-        <div class="trial-item">
-          <div class="trial-date">
-            <strong>24</strong>
-            <span>NOV</span>
-          </div>
-          <div class="trial-info">
-            <h5>FC Academy Showcase 2026</h5>
-            <span class="trial-meta">Football · London, UK · Ages 16-21</span>
-          </div>
-        </div>
-        <div class="trial-item">
-          <div class="trial-date">
-            <strong>02</strong>
-            <span>DEC</span>
-          </div>
-          <div class="trial-info">
-            <h5>Elite Pro Basketball Combine</h5>
-            <span class="trial-meta">Basketball · Chicago, USA · Open</span>
-          </div>
-        </div>
-        <div class="trial-item">
-          <div class="trial-date">
-            <strong>15</strong>
-            <span>DEC</span>
-          </div>
-          <div class="trial-info">
-            <h5>Grand Slam Juniors Trial</h5>
-            <span class="trial-meta">Tennis · Barcelona, ES · U-18</span>
-          </div>
+        <div id="homeUpcomingEvents">
+          <p style="font-size:13px; color:var(--text-muted); margin:8px 0;">No upcoming events yet. <a href="events.html" style="color:var(--green-primary);">Host one!</a></p>
         </div>
       </div>
 
@@ -297,6 +277,7 @@
 
   <!-- SCRIPTS -->
   <script src="api.js"></script>
+  <script src="i18n.js"></script>
   <script src="connection.js"></script>
   <script src="notification.js"></script>
   <script src="home.js"></script>

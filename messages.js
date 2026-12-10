@@ -1,25 +1,12 @@
 (function () {
     let sessionEmail = localStorage.getItem("athletiq:session");
     if (!sessionEmail) {
-        sessionEmail = "alex@athletiq.com";
-        localStorage.setItem("athletiq:session", sessionEmail);
-    }
-
-    if (!localStorage.getItem("athletiq:" + sessionEmail)) {
-        localStorage.setItem("athletiq:" + sessionEmail, JSON.stringify({
-            name: "Alex Morgan",
-            role: "player",
-            sport: "Football",
-            location: "Los Angeles, USA",
-            team: "AthletIQ FC",
-            experience: "Professional",
-            bio: "Passionate football striker exploring opportunities, matches, and coach connections on AthletIQ.",
-            createdAt: new Date().toISOString()
-        }));
+        window.location.href = "signin.html";
+        return;
     }
 
     const rawAccount = localStorage.getItem("athletiq:" + sessionEmail);
-    const myAccount = rawAccount ? JSON.parse(rawAccount) : { name: "Alex Morgan", role: "player" };
+    const myAccount = rawAccount ? JSON.parse(rawAccount) : { name: sessionEmail.split("@")[0], role: "player", location: "India" };
 
     // --- DOM Elements ---
     const convoList = document.getElementById("convoList");
