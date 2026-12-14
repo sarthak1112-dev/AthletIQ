@@ -9,6 +9,18 @@
         crossorigin="anonymous" referrerpolicy="no-referrer">
   <link rel="stylesheet" href="theme.css?v=3">
   <link rel="stylesheet" href="create_acc.css?v=3">
+  <style>
+    .or-divider { display:flex; align-items:center; gap:12px; margin:18px 0 14px; opacity:.7; font-size:.85rem; }
+    .or-divider::before, .or-divider::after { content:""; flex:1; height:1px; background:currentColor; opacity:.3; }
+    .btn-google {
+      width:100%; display:flex; align-items:center; justify-content:center; gap:10px;
+      padding:12px 16px; border-radius:10px; cursor:pointer; font:inherit; font-weight:600;
+      background:transparent; color:inherit; border:1px solid rgba(128,128,128,.45);
+    }
+    .btn-google:hover { background:rgba(128,128,128,.12); }
+    .btn-google:disabled { opacity:.6; cursor:wait; }
+    .google-hint { font-size:.8rem; opacity:.7; margin-top:8px; text-align:center; }
+  </style>
 </head>
 <body class="dark-mode">
 
@@ -111,6 +123,15 @@
             </div>
 
             <div class="field-group">
+              <label for="age">Age</label>
+              <div class="input-wrap">
+                <i class="fa-solid fa-cake-candles input-icon"></i>
+                <input id="age" type="number" inputmode="numeric" min="5" max="100" step="1" placeholder="Your age">
+              </div>
+              <div class="err" id="e-age"></div>
+            </div>
+
+            <div class="field-group">
               <label for="pw">Password</label>
               <div class="input-wrap">
                 <i class="fa-solid fa-lock input-icon"></i>
@@ -134,10 +155,39 @@
               <div class="err" id="e-pw2"></div>
             </div>
 
-            <button class="btn-auth" id="create-btn" type="button" data-i18n="ca_btn">Create account</button>
+            <button class="btn-auth" id="create-btn" type="button">Send verification code</button>
             <div class="msg" id="create-msg" hidden></div>
 
+            <!-- Google sign-up -->
+            <div class="or-divider">or</div>
+            <button class="btn-google" id="googleBtn" type="button">
+              <i class="fa-brands fa-google"></i>
+              <span>Continue with Google</span>
+            </button>
+            <p class="google-hint">Choose your role and gender above first. Your email is verified by Google.</p>
+            <div class="msg" id="google-msg" hidden></div>
+
             <p class="switch-link"><span data-i18n="ca_has_acc">Already have an account?</span> <a href="signin.html" data-i18n="nav_signin">Sign in</a></p>
+          </div>
+
+          <!-- Step 2: enter the emailed code -->
+          <div class="auth-form" id="panel-otp" hidden>
+            <div class="field-group">
+              <label for="otp">Verification code</label>
+              <div class="input-wrap">
+                <i class="fa-solid fa-shield-halved input-icon"></i>
+                <input id="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code">
+              </div>
+              <div class="err" id="e-otp"></div>
+            </div>
+
+            <p class="google-hint" id="otp-info"></p>
+
+            <button class="btn-auth" id="verify-btn" type="button">Verify and create account</button>
+            <div class="msg" id="otp-msg" hidden></div>
+
+            <button class="btn-google" id="resend-btn" type="button" style="margin-top:14px">Resend code</button>
+            <p class="switch-link"><a href="#" id="change-email-btn" onclick="return false">Use a different email</a></p>
           </div>
 
           <!-- Check account -->
@@ -164,5 +214,7 @@
   <script src="api.js"></script>
   <script src="i18n.js"></script>
   <script src="create_acc.js"></script>
+  <!-- Google sign-in (Firebase). Your config goes inside this file. -->
+  <script type="module" src="google-auth.js"></script>
 </body>
 </html>

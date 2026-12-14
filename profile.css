@@ -21,14 +21,14 @@
 
 .profile-cover {
   height: 180px;
-  background: linear-gradient(135deg, #e63946 0%, #1a0000 40%, #0a0a0a 100%);
+  background: linear-gradient(135deg, #10b981 0%, #065f46 55%, #0a1a14 100%);
   position: relative;
 }
 
 .cover-overlay {
   position: absolute;
   inset: 0;
-  background: radial-gradient(circle at top right, rgba(230,57,70,0.3) 0%, transparent 70%);
+  background: linear-gradient(135deg, #10b981 0%, #065f46 55%, #0a1a14 100%);
 }
 
 .profile-avatar-row {

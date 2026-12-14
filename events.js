@@ -8,9 +8,16 @@
   const rawAcc = sessionEmail ? localStorage.getItem('athletiq:' + sessionEmail) : null;
   const currentUser = rawAcc ? JSON.parse(rawAcc) : { name: sessionEmail ? sessionEmail.split('@')[0] : 'Guest', role: 'player' };
 
+  // Escape text before putting it into HTML (event data comes from other people / outside sources)
+  const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+  ));
+
   const filterSport = document.getElementById('filterEventSport');
   const filterType = document.getElementById('filterEventType');
   const filterSearch = document.getElementById('filterEventSearch');
+  const filterEventDateStart = document.getElementById('filterEventDateStart');
+  const filterEventDateEnd = document.getElementById('filterEventDateEnd');
   const eventsGrid = document.getElementById('eventsGrid');
 
   const hostModal = document.getElementById('hostEventModal');
@@ -65,6 +72,46 @@
 
   let allEvents = [];
 
+  /* ---------- Outside fixtures (free feed from the server) ---------- */
+  let extEvents = [];
+  let extState = { loaded: false };
+  let extSeq = 0;
+  let extTimer = null;
+  let extQueryUsesTypedText = false;
+
+  // What sport should we look up outside? The typed text wins, otherwise the dropdown.
+  function extQuery() {
+    const typed = (filterSearch.value || '').trim();
+    if (/^[A-Za-z][A-Za-z\s-]{2,29}$/.test(typed)) return { q: typed, typed: true };
+    const picked = filterSport.value;
+    if (picked && picked !== 'all') return { q: picked, typed: false };
+    return { q: '', typed: false };
+  }
+
+  async function loadExternal() {
+    const { q, typed } = extQuery();
+    const seq = ++extSeq;
+    try {
+      const res = await fetch('/api/external-events?sport=' + encodeURIComponent(q || 'all'));
+      const data = await res.json();
+      if (seq !== extSeq) return;
+      extEvents = res.ok && Array.isArray(data.events) ? data.events : [];
+      extState = { loaded: true, busy: !!data.busy, warming: !!data.warming, failed: !res.ok, q: q };
+      extQueryUsesTypedText = typed;
+    } catch (err) {
+      if (seq !== extSeq) return;
+      extEvents = [];
+      extState = { loaded: true, failed: true, q: q };
+      extQueryUsesTypedText = typed;
+    }
+    renderEvents();
+  }
+
+  function scheduleExternal() {
+    clearTimeout(extTimer);
+    extTimer = setTimeout(loadExternal, 700);   // wait until the person stops typing
+  }
+
   async function loadEvents() {
     try {
       allEvents = await window.AthletIQ_API.getEvents(filterSport.value, filterType.value, sessionEmail);
@@ -74,19 +121,66 @@
     }
   }
 
+  function formatStart(iso) {
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    return d.toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  }
+
+  function externalMessage() {
+    if (!extState.loaded) return 'Loading live fixtures…';
+    if (extState.busy) return 'Live fixtures are busy right now. Try again in a minute.';
+    if (extState.failed) return 'Could not load live fixtures right now.';
+    if (extState.warming && !extEvents.length) return 'Loading live fixtures… check back in a minute.';
+    if (extState.q) return 'No upcoming fixtures found for “' + extState.q + '” on the free data source. Try a sport like cricket, football or basketball.';
+    return 'No upcoming fixtures right now.';
+  }
+
   function renderEvents() {
     const q = (filterSearch.value || '').trim().toLowerCase();
+    const dateStart = filterEventDateStart ? filterEventDateStart.value : '';
+    const dateEnd = filterEventDateEnd ? filterEventDateEnd.value : '';
+    const locationFilter = 'India'; // Filter by India only
+
     const filtered = allEvents.filter(ev => {
-      if (!q) return true;
+      // Filter by India only
+      const locationMatches = locationFilter ? (ev.location || '').toLowerCase().includes(locationFilter.toLowerCase()) : true;
+
+      // Filter by date range
+      const eventDate = ev.eventDate ? new Date(ev.eventDate) : null;
+      let dateMatches = true;
+      if (dateStart || dateEnd) {
+        if (eventDate && !isNaN(eventDate.getTime())) {
+          const startDate = dateStart ? new Date(dateStart) : null;
+          const endDate = dateEnd ? new Date(dateEnd) : null;
+          if (startDate && eventDate < startDate) dateMatches = false;
+          if (endDate && eventDate > endDate) dateMatches = false;
+        } else {
+          dateMatches = false;
+        }
+      }
+
+      if (!q) return locationMatches && dateMatches;
       return (
-        ev.title.toLowerCase().includes(q) ||
-        ev.sport.toLowerCase().includes(q) ||
-        ev.location.toLowerCase().includes(q) ||
-        ev.organizerName.toLowerCase().includes(q)
-      );
+        String(ev.title || '').toLowerCase().includes(q) ||
+        String(ev.sport || '').toLowerCase().includes(q) ||
+        String(ev.location || '').toLowerCase().includes(q) ||
+        String(ev.organizerName || '').toLowerCase().includes(q)
+      ) && locationMatches && dateMatches;
     });
 
-    if (filtered.length === 0) {
+    // Outside fixtures: hidden when a specific event type (e.g. Trial) is chosen
+    const showExternal = !filterType.value || filterType.value === 'all';
+    let externals = showExternal ? extEvents : [];
+    if (showExternal && q && !extQueryUsesTypedText) {
+      externals = externals.filter(ev =>
+        (ev.title + ' ' + ev.sport + ' ' + ev.league + ' ' + ev.location).toLowerCase().includes(q)
+      );
+    }
+
+    eventsGrid.innerHTML = '';
+
+    if (filtered.length === 0 && externals.length === 0 && !showExternal) {
       eventsGrid.innerHTML = `
         <div style="grid-column:1/-1; text-align:center; padding:48px 20px; background:var(--bg-card); border-radius:16px; border:1px solid var(--border-color);">
           <i class="fa-solid fa-calendar-xmark" style="font-size:36px; color:#10b981; margin-bottom:12px;"></i>
@@ -97,29 +191,43 @@
       return;
     }
 
-    eventsGrid.innerHTML = '';
+    if (filtered.length === 0) {
+      const empty = document.createElement('div');
+      empty.style.cssText = 'grid-column:1/-1; text-align:center; padding:32px 20px; background:var(--bg-card); border-radius:16px; border:1px solid var(--border-color);';
+      empty.innerHTML = `
+        <i class="fa-solid fa-calendar-xmark" style="font-size:30px; color:#10b981; margin-bottom:10px;"></i>
+        <h3>No community events found</h3>
+        <p style="color:var(--text-muted); font-size:14px;">Be the first to host a tournament, trial, or esports scrim!</p>
+      `;
+      eventsGrid.appendChild(empty);
+    }
+
     filtered.forEach(ev => {
       const card = document.createElement('div');
       card.className = 'event-card';
       const isOwner = ev.organizerEmail === sessionEmail;
       const capText = ev.maxParticipants > 0 ? `${ev.attendeeCount}/${ev.maxParticipants}` : `${ev.attendeeCount}`;
 
+      // Official link
+      const officialLink = ev.eventUrl ? `<a href="${esc(ev.eventUrl)}" target="_blank" style="color:var(--green-primary); text-decoration:underline;">Official Link</a>` : '';
+
       card.innerHTML = `
         <div>
           <div class="event-top-badges">
-            <span class="event-type-pill">${ev.eventType}</span>
-            <span class="event-sport-pill">${ev.sport}</span>
+            <span class="event-type-pill">${esc(ev.eventType)}</span>
+            <span class="event-sport-pill">${esc(ev.sport)}</span>
           </div>
-          <h3>${ev.title}</h3>
+          <h3>${esc(ev.title)}</h3>
           <div class="event-meta">
-            <span><i class="fa-regular fa-calendar"></i> ${ev.eventDate}</span>
-            <span><i class="fa-solid fa-location-dot"></i> ${ev.location}</span>
-            <span><i class="fa-regular fa-user"></i> Hosted by ${ev.organizerName}</span>
+            <span><i class="fa-regular fa-calendar"></i> ${esc(ev.eventDate)}</span>
+            <span><i class="fa-solid fa-location-dot"></i> ${esc(ev.location)}</span>
+            <span><i class="fa-regular fa-user"></i> Hosted by ${esc(ev.organizerName)}</span>
           </div>
-          ${ev.description ? `<p class="event-desc">${ev.description}</p>` : ''}
+          ${ev.description ? `<p class="event-desc">${esc(ev.description)}</p>` : ''}
+          ${officialLink}
         </div>
         <div class="event-footer">
-          <span class="event-attendees"><i class="fa-solid fa-users"></i> ${capText} joined</span>
+          <span class="event-attendees"><i class="fa-solid fa-users"></i> ${esc(capText)} joined</span>
           <div style="display:flex; gap:8px;">
             ${isOwner ? `<button class="btn-outline btn-del-ev" style="padding:6px 12px; font-size:12px; color:#ef4444; border-color:rgba(239,68,68,0.4);">Delete</button>` : ''}
             <button class="${ev.isRegistered ? 'btn-outline' : 'btn-primary'} btn-reg-ev" style="padding:7px 14px; font-size:13px;">
@@ -151,6 +259,44 @@
 
       eventsGrid.appendChild(card);
     });
+
+    if (showExternal) {
+      const head = document.createElement('div');
+      head.className = 'events-section-title';
+      head.innerHTML = '<i class="fa-solid fa-satellite-dish"></i> Live fixtures from around the world' +
+        '<span class="events-section-sub">Free data from TheSportsDB, refreshed hourly</span>';
+      eventsGrid.appendChild(head);
+
+      if (externals.length === 0) {
+        const note = document.createElement('div');
+        note.className = 'events-note';
+        note.textContent = externalMessage();
+        eventsGrid.appendChild(note);
+      }
+
+      externals.forEach(ev => {
+        const card = document.createElement('div');
+        card.className = 'event-card event-card-ext';
+        card.innerHTML = `
+          <div>
+            <div class="event-top-badges">
+              <span class="event-type-pill event-ext-pill">Fixture</span>
+              <span class="event-sport-pill">${esc(ev.sport)}</span>
+            </div>
+            <h3>${esc(ev.title)}</h3>
+            <div class="event-meta">
+              <span><i class="fa-regular fa-calendar"></i> ${esc(formatStart(ev.startsAt))}</span>
+              <span><i class="fa-solid fa-location-dot"></i> ${esc(ev.location)}</span>
+              ${ev.league ? `<span><i class="fa-solid fa-trophy"></i> ${esc(ev.league)}</span>` : ''}
+            </div>
+          </div>
+          <div class="event-footer">
+            <span class="event-attendees"><i class="fa-solid fa-satellite-dish"></i> Official fixture</span>
+          </div>
+        `;
+        eventsGrid.appendChild(card);
+      });
+    }
   }
 
   hostForm.onsubmit = async (e) => {
@@ -176,9 +322,11 @@
     }
   };
 
-  filterSport.onchange = loadEvents;
-  filterType.onchange = loadEvents;
-  filterSearch.oninput = renderEvents;
+  filterSport.onchange = () => { loadEvents(); scheduleExternal(); };
+  filterType.onchange = () => { loadEvents(); };
+  filterSearch.oninput = () => { renderEvents(); scheduleExternal(); };
 
   loadEvents();
+  loadExternal();
+  setInterval(loadExternal, 10 * 60 * 1000);   // keep the live list fresh while the page is open
 })();

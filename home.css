@@ -13,6 +13,13 @@
   align-items: start;
 }
 
+/* Prevent wide images/content from blowing out the 1fr center column */
+.hub-feed-col,
+.hub-sidebar-left,
+.hub-sidebar-right {
+  min-width: 0;
+}
+
 /* ==========================================
    LEFT COLUMN: USER SUMMARY CARD
    ========================================== */
@@ -27,7 +34,7 @@
 
 .user-summary-cover {
   height: 75px;
-  background: linear-gradient(135deg, #e63946 0%, #0a0a0a 100%);
+ background: linear-gradient(135deg, #10b981 0%, #065f46 55%, #0a1a14 100%);
 }
 
 .user-summary-avatar-wrap {
@@ -384,10 +391,12 @@
 
 .post-card-media img,
 .post-card-media video {
+  display: block;
+  max-width: 100%;
   width: 100%;
+  height: auto;
   max-height: 480px;
   object-fit: cover;
-  display: block;
 }
 
 /* Post Action Bar (Like, Comment, Share) */

@@ -37,8 +37,8 @@
   function showToast(note) {
     var name = Connections.nameOf(note.from);
     var toast = document.createElement('div');
-    toast.style.cssText = 'background:#14181f;color:#ffffff;padding:12px 14px;border-radius:10px;' +
-      'font-family:Arial,sans-serif;font-size:14px;box-shadow:0 4px 14px rgba(0,0,0,0.25);';
+    toast.style.cssText = 'background:#111827;color:#f8fafc;padding:12px 14px;border-radius:10px;' +
+      'font-family:Arial,sans-serif;font-size:14px;box-shadow:0 4px 14px rgba(0,0,0,0.25);border:1px solid rgba(255,255,255,0.09);';
 
     var text = document.createElement('div');
     text.textContent = note.type === 'request'
@@ -48,7 +48,7 @@
     var view = document.createElement('a');
     view.href = 'notification.html';
     view.textContent = 'View';
-    view.style.cssText = 'color:#f4773d;margin-right:14px;font-weight:bold;text-decoration:none;';
+    view.style.cssText = 'color:#10b981;margin-right:14px;font-weight:bold;text-decoration:none;';
 
     var close = document.createElement('button');
     close.textContent = 'Dismiss';

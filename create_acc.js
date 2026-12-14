@@ -41,6 +41,18 @@
       .join('');
   }
 
+  async function postJson(url, body) {
+    var res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    var data = {};
+    try { data = await res.json(); } catch (e) {}
+    if (!res.ok) throw new Error(data.error || 'Something went wrong. Please try again.');
+    return data;
+  }
+
   /* ---------- Tabs ---------- */
   function showTab(which) {
     var create = which === 'create';
@@ -70,9 +82,42 @@
     });
   });
 
-  /* ---------- Create Account ---------- */
+  /* ---------- Step 2 (code entry) state ---------- */
+  var pendingForm = null;     // details typed in step 1, kept until the code is verified
+  var resendTimer = null;
+
+  function showOtpStep(on) {
+    document.querySelector('.tabs').hidden = on;
+    $('panel-otp').hidden = !on;
+    if (on) {
+      $('panel-create').hidden = true;
+      $('panel-check').hidden = true;
+    } else {
+      showTab('create');
+    }
+  }
+
+  function startResendCountdown(seconds) {
+    var btn = $('resend-btn');
+    clearInterval(resendTimer);
+    var left = seconds;
+    btn.disabled = true;
+    btn.textContent = 'Resend code in ' + left + 's';
+    resendTimer = setInterval(function () {
+      left -= 1;
+      if (left <= 0) {
+        clearInterval(resendTimer);
+        btn.disabled = false;
+        btn.textContent = 'Resend code';
+      } else {
+        btn.textContent = 'Resend code in ' + left + 's';
+      }
+    }, 1000);
+  }
+
+  /* ---------- Step 1: send the code ---------- */
   $('create-btn').onclick = async function () {
-    ['e-name', 'e-email', 'e-gender', 'e-pw', 'e-pw2'].forEach(function (i) {
+    ['e-name', 'e-email', 'e-gender', 'e-age', 'e-pw', 'e-pw2'].forEach(function (i) {
       if ($(i)) $(i).textContent = '';
     });
     $('create-msg').hidden = true;
@@ -80,6 +125,8 @@
     var name = $('name').value.trim();
     var email = $('email').value.trim();
     var gender = $('gender') ? $('gender').value : '';
+    var ageRaw = $('age') ? $('age').value.trim() : '';
+    var age = Number(ageRaw);
     var pw = $('pw').value;
     var pw2 = $('pw2').value;
     var valid = true;
@@ -87,31 +134,67 @@
     if (name.length < 2) { $('e-name').textContent = 'Please enter your name.'; valid = false; }
     if (!EMAIL_RE.test(email)) { $('e-email').textContent = 'Enter a valid email address.'; valid = false; }
     if (!gender) { $('e-gender').textContent = 'Please select your gender.'; valid = false; }
+    if (!ageRaw || !Number.isInteger(age) || age < 5 || age > 100) { $('e-age').textContent = 'Enter your age (5 to 100).'; valid = false; }
     if (pw.length < 8) { $('e-pw').textContent = 'Use at least 8 characters.'; valid = false; }
     if (pw !== pw2) { $('e-pw2').textContent = 'Passwords don’t match.'; valid = false; }
     if (!valid) return;
 
     var btn = $('create-btn');
-    btn.disabled = true; btn.textContent = 'Creating…';
+    btn.disabled = true; btn.textContent = 'Sending code…';
     try {
-      var key = keyOf(email);
-      var passwordHash = await hashPassword(email, pw);
-
-      if (window.AthletIQ_API) {
-        await window.AthletIQ_API.register({
-          name: name,
-          email: email,
-          role: $('role').value,
-          gender: gender,
-          password: pw,
-          location: 'India'
-        });
-      }
-
-      await store.set(key, {
+      pendingForm = {
         name: name,
+        email: email,
         role: $('role').value,
         gender: gender,
+        age: age,
+        password: pw,
+        location: 'India'
+      };
+      var data = await postJson('/api/auth/send-code', pendingForm);
+
+      $('otp').value = '';
+      $('e-otp').textContent = '';
+      $('otp-msg').hidden = true;
+      $('otp-info').textContent = 'We sent a 6-digit code to ' + email + '. It expires in ' + (data.expiresInMinutes || 10) + ' minutes. Check your spam folder too.';
+      showOtpStep(true);
+      startResendCountdown(data.resendAfterSeconds || 60);
+      $('otp').focus();
+    } catch (e) {
+      pendingForm = null;
+      showMsg($('create-msg'), 'bad', (e && e.message) ? e.message : 'Couldn’t send the code. Please try again.');
+    }
+    btn.disabled = false; btn.textContent = 'Send verification code';
+  };
+
+  /* ---------- Step 2: verify the code and create the account ---------- */
+  $('otp').addEventListener('input', function () {
+    this.value = this.value.replace(/\D/g, '').slice(0, 6);
+  });
+  $('otp').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') $('verify-btn').click();
+  });
+
+  $('verify-btn').onclick = async function () {
+    $('e-otp').textContent = '';
+    $('otp-msg').hidden = true;
+    if (!pendingForm) { showOtpStep(false); return; }
+
+    var code = $('otp').value.trim();
+    if (!/^\d{6}$/.test(code)) { $('e-otp').textContent = 'Enter the 6-digit code from your email.'; return; }
+
+    var btn = $('verify-btn');
+    btn.disabled = true; btn.textContent = 'Verifying…';
+    try {
+      var form = pendingForm;
+      await postJson('/api/auth/register', { email: form.email, code: code });
+
+      var passwordHash = await hashPassword(form.email, form.password);
+      await store.set(keyOf(form.email), {
+        name: form.name,
+        role: form.role,
+        gender: form.gender,
+        age: form.age,
         location: 'India',
         sport: '',
         position: '',
@@ -123,15 +206,40 @@
         passwordHash: passwordHash,
         createdAt: new Date().toISOString()
       });
-      showMsg($('create-msg'), 'ok', 'Account created! Welcome, ' + name.split(' ')[0] + '! Redirecting to sign in…');
+
+      showMsg($('otp-msg'), 'ok', 'Email verified! Welcome, ' + form.name.split(' ')[0] + '! Redirecting to sign in…');
+      pendingForm = null;
       $('name').value = $('email').value = $('pw').value = $('pw2').value = '';
-      setTimeout(function () {
-        window.location.href = 'signin.html';
-      }, 1500);
+      if ($('age')) $('age').value = '';
+      clearInterval(resendTimer);
+      setTimeout(function () { window.location.href = 'signin.html'; }, 1500);
+      return;
     } catch (e) {
-      showMsg($('create-msg'), 'bad', (e && e.message) ? e.message : 'Couldn’t save the account. Please try again.');
+      showMsg($('otp-msg'), 'bad', (e && e.message) ? e.message : 'Couldn’t verify the code. Please try again.');
     }
-    btn.disabled = false; btn.textContent = 'Create account';
+    btn.disabled = false; btn.textContent = 'Verify and create account';
+  };
+
+  /* ---------- Resend / change email ---------- */
+  $('resend-btn').onclick = async function () {
+    if (!pendingForm) { showOtpStep(false); return; }
+    $('otp-msg').hidden = true;
+    var btn = $('resend-btn');
+    btn.disabled = true; btn.textContent = 'Sending…';
+    try {
+      var data = await postJson('/api/auth/send-code', pendingForm);
+      showMsg($('otp-msg'), 'info', 'A new code is on its way.');
+      startResendCountdown(data.resendAfterSeconds || 60);
+    } catch (e) {
+      showMsg($('otp-msg'), 'bad', (e && e.message) ? e.message : 'Couldn’t resend the code.');
+      btn.disabled = false; btn.textContent = 'Resend code';
+    }
+  };
+
+  $('change-email-btn').onclick = function () {
+    clearInterval(resendTimer);
+    pendingForm = null;
+    showOtpStep(false);
   };
 
   /* ---------- Check Account ---------- */

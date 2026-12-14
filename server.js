@@ -1,15 +1,53 @@
 /**
  * AthletIQ Full-Stack Backend Server
  * Built with native Node.js (node:http & node:sqlite)
- * Zero external npm dependencies required!
+ * Only external dependency: firebase-admin (for Google sign-in token verification)
  */
 
 const http = require('node:http');
+const https = require('node:https');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const dns = require('node:dns').promises;
 const { DatabaseSync } = require('node:sqlite');
+const { initializeApp, cert } = require('firebase-admin/app');
+const { getAuth } = require('firebase-admin/auth');
+const nodemailer = require('nodemailer');
+
+// --- Firebase Admin SDK (used to verify Google sign-in tokens) ---
+let firebaseReady = false;
+const serviceAccountPath = path.join(__dirname, 'serviceAccountKey.json');
+if (fs.existsSync(serviceAccountPath)) {
+  try {
+    initializeApp({ credential: cert(require(serviceAccountPath)) });
+    firebaseReady = true;
+    console.log('🔥 Firebase Admin SDK initialized successfully.');
+  } catch (err) {
+    console.warn('⚠️ Failed to initialize Firebase Admin SDK:', err.message);
+  }
+} else {
+  console.log('⚠️ serviceAccountKey.json not found. Google sign-in is disabled until it is added.');
+}
+
+// --- Email sender (used for signup verification codes) ---
+// Set SMTP_USER and SMTP_PASS in the .env file (for Gmail use an App Password).
+let transporter = null;
+const smtpHost = process.env.SMTP_HOST || 'smtp.gmail.com';
+const smtpPort = parseInt(process.env.SMTP_PORT || '587', 10);
+const smtpUser = process.env.SMTP_USER || '';
+const smtpPass = (process.env.SMTP_PASS || '').replace(/\s+/g, '');
+if (smtpUser && smtpPass) {
+  transporter = nodemailer.createTransport({
+    host: smtpHost,
+    port: smtpPort,
+    secure: smtpPort === 465,
+    auth: { user: smtpUser, pass: smtpPass }
+  });
+  console.log('📧 Email sender configured for', smtpUser);
+} else {
+  console.log('⚠️ SMTP_USER / SMTP_PASS not set. Signup verification emails are disabled until they are added to .env.');
+}
 
 const PORT = process.env.PORT || 3000;
 const DB_PATH = path.join(__dirname, 'athletiq.db');
@@ -37,7 +75,7 @@ db.exec(`
     team TEXT DEFAULT '',
     experience TEXT DEFAULT '',
     bio TEXT DEFAULT '',
-    passwordHash TEXT NOT NULL,
+    passwordHash TEXT,
     createdAt TEXT NOT NULL
   );
 
@@ -49,6 +87,34 @@ db.exec(`
     expiresAt TEXT NOT NULL,
     verified INTEGER DEFAULT 0,
     createdAt TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS pending_signups (
+    email TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    role TEXT NOT NULL,
+    gender TEXT DEFAULT '',
+    age INTEGER,
+    phone TEXT DEFAULT '',
+    location TEXT DEFAULT 'India',
+    passwordHash TEXT NOT NULL,
+    codeHash TEXT NOT NULL,
+    expiresAt TEXT NOT NULL,
+    attempts INTEGER DEFAULT 0,
+    sendCount INTEGER DEFAULT 1,
+    windowStart TEXT NOT NULL,
+    lastSentAt TEXT NOT NULL,
+    createdAt TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS password_resets (
+    email TEXT PRIMARY KEY,
+    codeHash TEXT NOT NULL,
+    expiresAt TEXT NOT NULL,
+    attempts INTEGER DEFAULT 0,
+    sendCount INTEGER DEFAULT 1,
+    windowStart TEXT NOT NULL,
+    lastSentAt TEXT NOT NULL
   );
 
   CREATE TABLE IF NOT EXISTS events (
@@ -125,12 +191,18 @@ const existingCols = new Set(db.prepare('PRAGMA table_info(users)').all().map(c 
   ['position', "TEXT DEFAULT ''"],
   ['height', "TEXT DEFAULT ''"],
   ['weight', "TEXT DEFAULT ''"],
-  ['dominant', "TEXT DEFAULT ''"]
+  ['dominant', "TEXT DEFAULT ''"],
+  ['age', 'INTEGER']
 ].forEach(([col, def]) => {
   if (!existingCols.has(col)) {
     db.exec(`ALTER TABLE users ADD COLUMN ${col} ${def}`);
   }
 });
+
+const pendingCols = new Set(db.prepare('PRAGMA table_info(pending_signups)').all().map(c => c.name));
+if (!pendingCols.has('age')) {
+  db.exec('ALTER TABLE pending_signups ADD COLUMN age INTEGER');
+}
 
 // --- Helpers ---
 function normalizePhone(raw) {
@@ -206,6 +278,142 @@ function sendJson(res, statusCode, data) {
   res.end(JSON.stringify(data));
 }
 
+// --- Signup verification code settings ---
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+// Age must be a whole number between 5 and 100 (returns null if invalid)
+function parseAge(value) {
+  const n = Number(value);
+  return Number.isInteger(n) && n >= 5 && n <= 100 ? n : null;
+}
+
+const OTP_TTL_MIN = 10;          // code valid for 10 minutes
+const OTP_MAX_ATTEMPTS = 5;      // wrong guesses allowed per code
+const OTP_RESEND_SECONDS = 60;   // wait between codes for the same email
+const OTP_MAX_SENDS_PER_HOUR = 5;
+const IP_MAX_SENDS_PER_HOUR = 15;
+const ipHits = new Map();
+
+function hashCode(email, code) {
+  return crypto.createHash('sha256').update(email + ':' + code).digest('hex');
+}
+
+function ipLimited(ip) {
+  const now = Date.now();
+  const hits = (ipHits.get(ip) || []).filter(t => now - t < 3600000);
+  if (hits.length >= IP_MAX_SENDS_PER_HOUR) {
+    ipHits.set(ip, hits);
+    return true;
+  }
+  hits.push(now);
+  ipHits.set(ip, hits);
+  return false;
+}
+
+// Remove old unfinished signups once an hour
+setInterval(() => {
+  const nowIso = new Date().toISOString();
+  const hourAgo = new Date(Date.now() - 3600000).toISOString();
+  db.prepare('DELETE FROM pending_signups WHERE expiresAt < ? AND windowStart < ?').run(nowIso, hourAgo);
+  db.prepare('DELETE FROM password_resets WHERE expiresAt < ? AND windowStart < ?').run(nowIso, hourAgo);
+}, 3600000).unref();
+
+// --- Outside fixtures (TheSportsDB free key: 30 requests/minute, max 3 events per request) ---
+const TSDB_BASE = 'https://www.thesportsdb.com/api/v1/json/123';
+const EXT_DAYS = 7;                         // look this many days ahead
+const EXT_TTL_MS = 60 * 60 * 1000;          // reuse results for 1 hour
+const EXT_MAX_CALLS_PER_MIN = 25;           // stay under the free limit of 30
+const EXT_DEFAULT_SPORTS = ['Cricket', 'Soccer', 'Basketball', 'Tennis', 'Motorsport'];
+const SPORT_ALIASES = {
+  football: 'Soccer', soccer: 'Soccer',
+  'american football': 'American Football', nfl: 'American Football',
+  hockey: 'Ice Hockey', 'ice hockey': 'Ice Hockey', 'field hockey': 'Field Hockey',
+  f1: 'Motorsport', 'formula 1': 'Motorsport', 'formula one': 'Motorsport', racing: 'Motorsport', motorsport: 'Motorsport',
+  mma: 'Fighting', ufc: 'Fighting', boxing: 'Fighting', fighting: 'Fighting', wrestling: 'Fighting',
+  esports: 'Esports', 'e-sports': 'Esports', gaming: 'Esports'
+};
+const extCache = new Map();   // sport -> { at, events }
+const extCalls = [];          // timestamps of recent API calls
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+function extBudgetTake(n) {
+  const now = Date.now();
+  while (extCalls.length && now - extCalls[0] > 60000) extCalls.shift();
+  if (extCalls.length + n > EXT_MAX_CALLS_PER_MIN) return false;
+  for (let i = 0; i < n; i++) extCalls.push(now);
+  return true;
+}
+
+function resolveSport(text) {
+  const t = String(text || '').trim().replace(/\s+/g, ' ');
+  if (!/^[\p{L}][\p{L}\s-]{1,39}$/u.test(t)) return null;
+  const key = t.toLowerCase();
+  if (SPORT_ALIASES[key]) return SPORT_ALIASES[key];
+  return t.replace(/\b\p{L}/gu, c => c.toUpperCase());
+}
+
+function normalizeExtEvent(e, sport) {
+  if (!e || !e.idEvent) return null;
+  let stamp = e.strTimestamp || '';
+  if (stamp && !/[zZ]|[+-]\d\d:?\d\d$/.test(stamp)) stamp += 'Z';
+  if (!stamp && e.dateEvent) stamp = e.dateEvent + 'T00:00:00Z';
+  const ms = Date.parse(stamp);
+  if (!Number.isFinite(ms)) return null;
+  const title = e.strEvent || [e.strHomeTeam, e.strAwayTeam].filter(Boolean).join(' vs ');
+  if (!title) return null;
+  return {
+    id: 'ext-' + e.idEvent,
+    external: true,
+    title,
+    sport: e.strSport || sport,
+    league: e.strLeague || '',
+    location: [e.strVenue, e.strCity, e.strCountry].filter(Boolean).join(', ') || e.strLeague || 'To be announced',
+    startsAt: new Date(ms).toISOString()
+  };
+}
+
+// Returns an array of events, or null if we are temporarily out of free requests.
+async function loadExternalSport(sport) {
+  const key = sport.toLowerCase();
+  const hit = extCache.get(key);
+  if (hit && Date.now() - hit.at < EXT_TTL_MS) return hit.events;
+  if (!extBudgetTake(EXT_DAYS)) return hit ? hit.events : null;
+
+  const days = Array.from({ length: EXT_DAYS }, (_, i) =>
+    new Date(Date.now() + i * 86400000).toISOString().slice(0, 10));
+
+  const results = await Promise.all(days.map(async (d) => {
+    try {
+      const r = await fetch(`${TSDB_BASE}/eventsday.php?d=${d}&s=${encodeURIComponent(sport)}`, {
+        signal: AbortSignal.timeout(8000),
+        headers: { Accept: 'application/json' }
+      });
+      if (!r.ok) return null;
+      const j = await r.json();
+      return Array.isArray(j.events) ? j.events : [];
+    } catch {
+      return null;
+    }
+  }));
+
+  // Every request failed: don't cache the failure
+  if (results.every(r => r === null)) return hit ? hit.events : [];
+
+  const seen = new Set();
+  const cutoff = Date.now() - 3 * 3600000;   // hide matches that started over 3 hours ago
+  const events = [];
+  results.forEach(list => (list || []).forEach(raw => {
+    const ev = normalizeExtEvent(raw, sport);
+    if (!ev || seen.has(ev.id) || Date.parse(ev.startsAt) < cutoff) return;
+    seen.add(ev.id);
+    events.push(ev);
+  }));
+  events.sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
+
+  if (extCache.size >= 200) extCache.delete(extCache.keys().next().value);
+  extCache.set(key, { at: Date.now(), events });
+  return events;
+}
+
 // --- MIME Types for Static Files ---
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -218,6 +426,9 @@ const MIME_TYPES = {
   '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon'
 };
+
+// Files that must never be served to the browser (keys, database, server code)
+const BLOCKED_EXTENSIONS = ['.json', '.db', '.sqlite', '.env'];
 
 // --- HTTP Server ---
 const server = http.createServer(async (req, res) => {
@@ -260,47 +471,361 @@ const server = http.createServer(async (req, res) => {
     });
   }
 
-  // --- Auth: Register ---
-  if (req.method === 'POST' && pathname === '/api/auth/register') {
+  // --- Auth: Send signup verification code ---
+  if (req.method === 'POST' && pathname === '/api/auth/send-code') {
     try {
-      const { name, email, role, gender, phone, password, location } = await parseJsonBody(req);
+      const ip = req.socket.remoteAddress || 'unknown';
+      if (ipLimited(ip)) {
+        return sendJson(res, 429, { error: 'Too many requests. Please try again later.' });
+      }
+
+      const { name, email, role, gender, age, phone, password, location } = await parseJsonBody(req);
       if (!name || !email || !password) {
         return sendJson(res, 400, { error: 'Name, email, and password are required.' });
       }
-      const cleanEmail = email.trim().toLowerCase();
-      const mxOk = await hasValidEmailMx(cleanEmail);
-      if (!mxOk) {
+      const cleanAge = parseAge(age);
+      if (cleanAge === null) {
+        return sendJson(res, 400, { error: 'Enter a valid age (5 to 100).' });
+      }
+      if (String(password).length < 8) {
+        return sendJson(res, 400, { error: 'Password must be at least 8 characters.' });
+      }
+      const cleanEmail = String(email).trim().toLowerCase();
+      if (!EMAIL_RE.test(cleanEmail)) {
+        return sendJson(res, 400, { error: 'Enter a valid email address.' });
+      }
+      if (!transporter) {
+        return sendJson(res, 503, { error: 'Email verification is not set up on the server yet.' });
+      }
+      if (!(await hasValidEmailMx(cleanEmail))) {
         return sendJson(res, 400, { error: 'Email domain cannot receive mail. Please enter a real email address.' });
       }
-
-      const existing = db.prepare('SELECT id FROM users WHERE email = ?').get(cleanEmail);
-      if (existing) {
+      if (db.prepare('SELECT id FROM users WHERE email = ?').get(cleanEmail)) {
         return sendJson(res, 400, { error: 'An account with this email already exists.' });
       }
 
-      const cleanPhone = normalizePhone(phone);
-      const hash = hashPassword(cleanEmail, password);
+      const now = Date.now();
+      const pending = db.prepare('SELECT * FROM pending_signups WHERE email = ?').get(cleanEmail);
+      let sendCount = 1;
+      let windowStart = new Date(now).toISOString();
+      if (pending) {
+        const secondsSince = (now - Date.parse(pending.lastSentAt)) / 1000;
+        if (secondsSince < OTP_RESEND_SECONDS) {
+          return sendJson(res, 429, { error: `Please wait ${Math.ceil(OTP_RESEND_SECONDS - secondsSince)} seconds before requesting another code.` });
+        }
+        if (now - Date.parse(pending.windowStart) < 3600000) {
+          if (pending.sendCount >= OTP_MAX_SENDS_PER_HOUR) {
+            return sendJson(res, 429, { error: 'Too many codes requested for this email. Please try again in an hour.' });
+          }
+          sendCount = pending.sendCount + 1;
+          windowStart = pending.windowStart;
+        }
+      }
+
+      const code = String(crypto.randomInt(100000, 1000000));
+      const nowIso = new Date(now).toISOString();
+      const expiresAt = new Date(now + OTP_TTL_MIN * 60 * 1000).toISOString();
+      const cleanRole = ['player', 'coach', 'agency'].includes(role) ? role : 'player';
+
+      db.prepare(`
+        INSERT OR REPLACE INTO pending_signups
+          (email, name, role, gender, age, phone, location, passwordHash, codeHash, expiresAt, attempts, sendCount, windowStart, lastSentAt, createdAt)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
+      `).run(
+        cleanEmail,
+        String(name).trim(),
+        cleanRole,
+        String(gender || '').trim(),
+        cleanAge,
+        normalizePhone(phone),
+        (String(location || '').trim() || 'India'),
+        hashPassword(cleanEmail, password),
+        hashCode(cleanEmail, code),
+        expiresAt,
+        sendCount,
+        windowStart,
+        nowIso,
+        nowIso
+      );
+
+      try {
+        await transporter.sendMail({
+          from: `"AthletIQ" <${smtpUser}>`,
+          to: cleanEmail,
+          subject: 'Your AthletIQ verification code',
+          text: `Your AthletIQ verification code is ${code}\n\nIt expires in ${OTP_TTL_MIN} minutes. If you didn't try to create an account, you can ignore this email.`,
+          html: `<p>Your AthletIQ verification code is:</p><p style="font-size:28px;letter-spacing:6px;font-weight:700">${code}</p><p>It expires in ${OTP_TTL_MIN} minutes. If you didn't try to create an account, you can ignore this email.</p>`
+        });
+      } catch (mailErr) {
+        console.error('Failed to send verification email:', mailErr.message);
+        db.prepare('DELETE FROM pending_signups WHERE email = ?').run(cleanEmail);
+        return sendJson(res, 502, { error: 'Could not send the verification email. Check the address and try again.' });
+      }
+
+      return sendJson(res, 200, {
+        success: true,
+        expiresInMinutes: OTP_TTL_MIN,
+        resendAfterSeconds: OTP_RESEND_SECONDS
+      });
+    } catch (err) {
+      return sendJson(res, 500, { error: err.message });
+    }
+  }
+
+  // --- Auth: Register (account is created ONLY after the emailed code is correct) ---
+  if (req.method === 'POST' && pathname === '/api/auth/register') {
+    try {
+      const { email, code } = await parseJsonBody(req);
+      if (!email || !code) {
+        return sendJson(res, 400, { error: 'Email and verification code are required.' });
+      }
+      const cleanEmail = String(email).trim().toLowerCase();
+
+      if (db.prepare('SELECT id FROM users WHERE email = ?').get(cleanEmail)) {
+        return sendJson(res, 400, { error: 'An account with this email already exists.' });
+      }
+
+      const pending = db.prepare('SELECT * FROM pending_signups WHERE email = ?').get(cleanEmail);
+      if (!pending) {
+        return sendJson(res, 400, { error: 'No verification code found for this email. Please request a new code.' });
+      }
+      if (pending.expiresAt < new Date().toISOString()) {
+        db.prepare('DELETE FROM pending_signups WHERE email = ?').run(cleanEmail);
+        return sendJson(res, 400, { error: 'This code has expired. Please request a new one.' });
+      }
+      if (pending.attempts >= OTP_MAX_ATTEMPTS) {
+        db.prepare('DELETE FROM pending_signups WHERE email = ?').run(cleanEmail);
+        return sendJson(res, 429, { error: 'Too many wrong attempts. Please request a new code.' });
+      }
+
+      const given = Buffer.from(hashCode(cleanEmail, String(code).trim()), 'hex');
+      const stored = Buffer.from(pending.codeHash, 'hex');
+      if (given.length !== stored.length || !crypto.timingSafeEqual(given, stored)) {
+        const attempts = pending.attempts + 1;
+        if (attempts >= OTP_MAX_ATTEMPTS) {
+          db.prepare('DELETE FROM pending_signups WHERE email = ?').run(cleanEmail);
+          return sendJson(res, 429, { error: 'Too many wrong attempts. Please request a new code.' });
+        }
+        db.prepare('UPDATE pending_signups SET attempts = ? WHERE email = ?').run(attempts, cleanEmail);
+        const left = OTP_MAX_ATTEMPTS - attempts;
+        return sendJson(res, 400, { error: `Incorrect code. ${left} ${left === 1 ? 'attempt' : 'attempts'} left.` });
+      }
+
+      // Code is correct: the email is real and owned by this person. Create the account now.
       const createdAt = new Date().toISOString();
-      const userLocation = (location || '').trim() || 'India';
-      const insert = db.prepare(`
-        INSERT INTO users (email, name, role, gender, phone, phoneVerified, location, passwordHash, createdAt)
-        VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)
-      `);
-      insert.run(cleanEmail, name.trim(), role || 'player', gender || '', cleanPhone, userLocation, hash, createdAt);
+      db.prepare(`
+        INSERT INTO users (email, name, role, gender, age, phone, phoneVerified, emailVerified, authProvider, location, passwordHash, createdAt)
+        VALUES (?, ?, ?, ?, ?, ?, 0, 1, 'local', ?, ?, ?)
+      `).run(cleanEmail, pending.name, pending.role, pending.gender, pending.age, pending.phone, pending.location, pending.passwordHash, createdAt);
+      db.prepare('DELETE FROM pending_signups WHERE email = ?').run(cleanEmail);
 
       return sendJson(res, 201, {
         success: true,
         user: {
           email: cleanEmail,
-          name: name.trim(),
-          role: role || 'player',
-          gender: gender || '',
-          phone: cleanPhone,
+          name: pending.name,
+          role: pending.role,
+          gender: pending.gender,
+          age: pending.age,
+          phone: pending.phone,
           phoneVerified: 0,
-          location: userLocation,
+          emailVerified: 1,
+          location: pending.location,
           createdAt
         }
       });
+    } catch (err) {
+      return sendJson(res, 500, { error: err.message });
+    }
+  }
+
+  // --- Auth: Forgot password (emails a reset code) ---
+  if (req.method === 'POST' && pathname === '/api/auth/forgot-password') {
+    try {
+      const ip = req.socket.remoteAddress || 'unknown';
+      if (ipLimited(ip)) {
+        return sendJson(res, 429, { error: 'Too many requests. Please try again later.' });
+      }
+
+      const { email } = await parseJsonBody(req);
+      const cleanEmail = String(email || '').trim().toLowerCase();
+      if (!EMAIL_RE.test(cleanEmail)) {
+        return sendJson(res, 400, { error: 'Enter a valid email address.' });
+      }
+      if (!transporter) {
+        return sendJson(res, 503, { error: 'Email sending is not set up on the server yet.' });
+      }
+
+      const generic = { success: true, expiresInMinutes: OTP_TTL_MIN, resendAfterSeconds: OTP_RESEND_SECONDS };
+
+      // Same answer whether or not the account exists
+      const user = db.prepare('SELECT id FROM users WHERE email = ?').get(cleanEmail);
+      if (!user) {
+        return sendJson(res, 200, generic);
+      }
+
+      const now = Date.now();
+      const existing = db.prepare('SELECT * FROM password_resets WHERE email = ?').get(cleanEmail);
+      let sendCount = 1;
+      let windowStart = new Date(now).toISOString();
+      if (existing) {
+        const secondsSince = (now - Date.parse(existing.lastSentAt)) / 1000;
+        if (secondsSince < OTP_RESEND_SECONDS) {
+          return sendJson(res, 429, { error: `Please wait ${Math.ceil(OTP_RESEND_SECONDS - secondsSince)} seconds before requesting another code.` });
+        }
+        if (now - Date.parse(existing.windowStart) < 3600000) {
+          if (existing.sendCount >= OTP_MAX_SENDS_PER_HOUR) {
+            return sendJson(res, 429, { error: 'Too many codes requested for this email. Please try again in an hour.' });
+          }
+          sendCount = existing.sendCount + 1;
+          windowStart = existing.windowStart;
+        }
+      }
+
+      const code = String(crypto.randomInt(100000, 1000000));
+      const nowIso = new Date(now).toISOString();
+      const expiresAt = new Date(now + OTP_TTL_MIN * 60 * 1000).toISOString();
+
+      db.prepare(`
+        INSERT OR REPLACE INTO password_resets (email, codeHash, expiresAt, attempts, sendCount, windowStart, lastSentAt)
+        VALUES (?, ?, ?, 0, ?, ?, ?)
+      `).run(cleanEmail, hashCode(cleanEmail, code), expiresAt, sendCount, windowStart, nowIso);
+
+      try {
+        await transporter.sendMail({
+          from: `"AthletIQ" <${smtpUser}>`,
+          to: cleanEmail,
+          subject: 'Your AthletIQ password reset code',
+          text: `Your AthletIQ password reset code is ${code}\n\nIt expires in ${OTP_TTL_MIN} minutes. If you didn't ask to reset your password, you can ignore this email and your password will stay the same.`,
+          html: `<p>Your AthletIQ password reset code is:</p><p style="font-size:28px;letter-spacing:6px;font-weight:700">${code}</p><p>It expires in ${OTP_TTL_MIN} minutes. If you didn't ask to reset your password, you can ignore this email and your password will stay the same.</p>`
+        });
+      } catch (mailErr) {
+        console.error('Failed to send reset email:', mailErr.message);
+        db.prepare('DELETE FROM password_resets WHERE email = ?').run(cleanEmail);
+        return sendJson(res, 502, { error: 'Could not send the email. Please try again.' });
+      }
+
+      return sendJson(res, 200, generic);
+    } catch (err) {
+      return sendJson(res, 500, { error: err.message });
+    }
+  }
+
+  // --- Auth: Reset password (needs the emailed code) ---
+  if (req.method === 'POST' && pathname === '/api/auth/reset-password') {
+    try {
+      const { email, code, newPassword } = await parseJsonBody(req);
+      if (!email || !code || !newPassword) {
+        return sendJson(res, 400, { error: 'Email, code and new password are required.' });
+      }
+      if (String(newPassword).length < 8) {
+        return sendJson(res, 400, { error: 'Password must be at least 8 characters.' });
+      }
+      const cleanEmail = String(email).trim().toLowerCase();
+
+      const reset = db.prepare('SELECT * FROM password_resets WHERE email = ?').get(cleanEmail);
+      if (!reset) {
+        return sendJson(res, 400, { error: 'No reset code found for this email. Please request a new code.' });
+      }
+      if (reset.expiresAt < new Date().toISOString()) {
+        db.prepare('DELETE FROM password_resets WHERE email = ?').run(cleanEmail);
+        return sendJson(res, 400, { error: 'This code has expired. Please request a new one.' });
+      }
+      if (reset.attempts >= OTP_MAX_ATTEMPTS) {
+        db.prepare('DELETE FROM password_resets WHERE email = ?').run(cleanEmail);
+        return sendJson(res, 429, { error: 'Too many wrong attempts. Please request a new code.' });
+      }
+
+      const given = Buffer.from(hashCode(cleanEmail, String(code).trim()), 'hex');
+      const stored = Buffer.from(reset.codeHash, 'hex');
+      if (given.length !== stored.length || !crypto.timingSafeEqual(given, stored)) {
+        const attempts = reset.attempts + 1;
+        if (attempts >= OTP_MAX_ATTEMPTS) {
+          db.prepare('DELETE FROM password_resets WHERE email = ?').run(cleanEmail);
+          return sendJson(res, 429, { error: 'Too many wrong attempts. Please request a new code.' });
+        }
+        db.prepare('UPDATE password_resets SET attempts = ? WHERE email = ?').run(attempts, cleanEmail);
+        const left = OTP_MAX_ATTEMPTS - attempts;
+        return sendJson(res, 400, { error: `Incorrect code. ${left} ${left === 1 ? 'attempt' : 'attempts'} left.` });
+      }
+
+      // Code is correct: the person owns this mailbox. Set the new password.
+      const result = db.prepare('UPDATE users SET passwordHash = ?, emailVerified = 1 WHERE email = ?')
+        .run(hashPassword(cleanEmail, newPassword), cleanEmail);
+      db.prepare('DELETE FROM password_resets WHERE email = ?').run(cleanEmail);
+      if (!result.changes) {
+        return sendJson(res, 404, { error: 'Account not found.' });
+      }
+
+      return sendJson(res, 200, { success: true, message: 'Password updated. You can sign in now.' });
+    } catch (err) {
+      return sendJson(res, 500, { error: err.message });
+    }
+  }
+
+  // --- Auth: Google Sign-In ---
+  if (req.method === 'POST' && pathname === '/api/auth/google') {
+    try {
+      const { idToken, role, gender, age, page } = await parseJsonBody(req);
+      if (!idToken) {
+        return sendJson(res, 400, { error: 'Firebase ID token is required.' });
+      }
+
+      // Tokens are ALWAYS verified cryptographically. No unverified fallback.
+      if (!firebaseReady) {
+        return sendJson(res, 503, { error: 'Google sign-in is not set up on the server yet.' });
+      }
+
+      let decodedToken;
+      try {
+        decodedToken = await getAuth().verifyIdToken(idToken);
+      } catch (verifyErr) {
+        console.warn('Google token verification failed:', verifyErr.message);
+        return sendJson(res, 401, { error: 'Invalid Google ID token.' });
+      }
+
+      if (!decodedToken.email) {
+        return sendJson(res, 400, { error: 'Google account does not have an email address.' });
+      }
+
+      if (!decodedToken.email_verified) {
+        return sendJson(res, 403, { error: 'Google email address is not verified.' });
+      }
+
+      const cleanEmail = decodedToken.email.trim().toLowerCase();
+      const name = decodedToken.name || cleanEmail.split('@')[0];
+      const cleanGender = (gender || '').trim();
+
+      let user = db.prepare('SELECT * FROM users WHERE email = ?').get(cleanEmail);
+
+      if (user) {
+        // User exists: Google has proven the email is real, so mark it verified and log them in
+        db.prepare('UPDATE users SET emailVerified = 1 WHERE email = ?').run(cleanEmail);
+        user = db.prepare('SELECT * FROM users WHERE email = ?').get(cleanEmail);
+      } else {
+        // No account yet. The sign-in page must not silently create accounts.
+        if (page === 'signin') {
+          return sendJson(res, 404, { error: 'No account found for this Google email. Please create an account first.' });
+        }
+        if (!cleanGender) {
+          return sendJson(res, 400, { error: 'Gender is required for new Google sign-up accounts.' });
+        }
+        const cleanAge = parseAge(age);
+        if (cleanAge === null) {
+          return sendJson(res, 400, { error: 'Enter a valid age (5 to 100) for new Google sign-up accounts.' });
+        }
+        const cleanRole = ['player', 'coach', 'agency'].includes(role) ? role : 'player';
+        const createdAt = new Date().toISOString();
+        db.prepare(`
+          INSERT INTO users (email, name, role, gender, age, emailVerified, authProvider, location, passwordHash, createdAt)
+          VALUES (?, ?, ?, ?, ?, 1, 'google', 'India', '', ?)
+        `).run(cleanEmail, name, cleanRole, cleanGender, cleanAge, createdAt);
+
+        user = db.prepare('SELECT * FROM users WHERE email = ?').get(cleanEmail);
+      }
+
+      const { passwordHash, ...safeUser } = user;
+      return sendJson(res, 200, { success: true, user: safeUser });
     } catch (err) {
       return sendJson(res, 500, { error: err.message });
     }
@@ -317,6 +842,11 @@ const server = http.createServer(async (req, res) => {
       const user = db.prepare('SELECT * FROM users WHERE email = ?').get(cleanEmail);
       if (!user) {
         return sendJson(res, 401, { error: 'Incorrect credentials' });
+      }
+
+      // Check if user is Google-only account
+      if (user.authProvider === 'google' && !user.passwordHash) {
+        return sendJson(res, 401, { error: 'This account uses Google Sign-In. Please click "Continue with Google".' });
       }
 
       const hash = hashPassword(cleanEmail, password);
@@ -336,7 +866,7 @@ const server = http.createServer(async (req, res) => {
     const email = (parsedUrl.searchParams.get('email') || '').trim().toLowerCase();
     if (!email) return sendJson(res, 400, { error: 'Email parameter required.' });
 
-    const user = db.prepare('SELECT id, email, name, role, gender, phone, phoneVerified, emailVerified, sport, position, height, weight, dominant, location, team, experience, bio, createdAt FROM users WHERE email = ?').get(email);
+    const user = db.prepare('SELECT id, email, name, role, gender, age, phone, phoneVerified, emailVerified, sport, position, height, weight, dominant, location, team, experience, bio, createdAt FROM users WHERE email = ?').get(email);
     if (!user) return sendJson(res, 404, { error: 'User not found.' });
 
     return sendJson(res, 200, user);
@@ -349,11 +879,18 @@ const server = http.createServer(async (req, res) => {
       const email = (data.email || '').trim().toLowerCase();
       if (!email) return sendJson(res, 400, { error: 'Email is required.' });
 
+      let ageVal = null;
+      if (data.age !== undefined && data.age !== null && data.age !== '') {
+        ageVal = parseAge(data.age);
+        if (ageVal === null) return sendJson(res, 400, { error: 'Enter a valid age (5 to 100).' });
+      }
+
       db.prepare(`
         UPDATE users
         SET name = COALESCE(?, name),
             role = COALESCE(?, role),
             gender = COALESCE(?, gender),
+            age = COALESCE(?, age),
             phone = COALESCE(?, phone),
             sport = COALESCE(?, sport),
             position = COALESCE(?, position),
@@ -369,6 +906,7 @@ const server = http.createServer(async (req, res) => {
         data.name ?? null,
         data.role ?? null,
         data.gender ?? null,
+        ageVal,
         data.phone ? normalizePhone(data.phone) : null,
         data.sport ?? null,
         data.position ?? null,
@@ -382,7 +920,7 @@ const server = http.createServer(async (req, res) => {
         email
       );
 
-      const updated = db.prepare('SELECT id, email, name, role, gender, phone, phoneVerified, emailVerified, sport, position, height, weight, dominant, location, team, experience, bio, createdAt FROM users WHERE email = ?').get(email);
+      const updated = db.prepare('SELECT id, email, name, role, gender, age, phone, phoneVerified, emailVerified, sport, position, height, weight, dominant, location, team, experience, bio, createdAt FROM users WHERE email = ?').get(email);
       return sendJson(res, 200, { success: true, user: updated });
     } catch (err) {
       return sendJson(res, 500, { error: err.message });
@@ -709,24 +1247,79 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, { success: true });
   }
 
+  // --- Outside fixtures (free, cached) ---
+  if (req.method === 'GET' && pathname === '/api/external-events') {
+    try {
+      const raw = (parsedUrl.searchParams.get('sport') || '').trim();
+
+      if (!raw || raw.toLowerCase() === 'all') {
+        const events = [];
+        let ready = 0;
+        for (const sp of EXT_DEFAULT_SPORTS) {
+          const hit = extCache.get(sp.toLowerCase());
+          if (hit) { ready++; events.push(...hit.events); }
+        }
+        events.sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
+        return sendJson(res, 200, {
+          source: 'TheSportsDB', sport: 'all',
+          warming: ready < EXT_DEFAULT_SPORTS.length,
+          events: events.slice(0, 60)
+        });
+      }
+
+      const sport = resolveSport(raw);
+      if (!sport) {
+        return sendJson(res, 400, { error: 'Enter a sport name using letters only.' });
+      }
+      const list = await loadExternalSport(sport);
+      return sendJson(res, 200, {
+        source: 'TheSportsDB', sport,
+        busy: list === null,
+        events: (list || []).slice(0, 60)
+      });
+    } catch (err) {
+      return sendJson(res, 500, { error: err.message });
+    }
+  }
+
   // ========================================================
   // STATIC FILE SERVING
   // ========================================================
   let filePath = pathname === '/' ? 'index.html' : pathname.replace(/^\//, '');
-  filePath = decodeURIComponent(filePath);
-  const fullPath = path.join(__dirname, filePath);
+  try {
+    filePath = decodeURIComponent(filePath);
+  } catch {
+    res.writeHead(400, { 'Content-Type': 'text/plain' });
+    res.end('Bad request');
+    return;
+  }
+  const serverDir = path.resolve(__dirname);
+  const fullPath = path.resolve(serverDir, filePath);
 
   // Security check: ensure path stays within workspace root
-  if (!fullPath.startsWith(__dirname)) {
+  if (fullPath !== serverDir && !fullPath.startsWith(serverDir + path.sep)) {
     res.writeHead(403, { 'Content-Type': 'text/plain' });
     res.end('Access denied');
+    return;
+  }
+
+  // Security check: never serve keys, the database, server code, dotfiles or node_modules
+  const baseName = path.basename(fullPath).toLowerCase();
+  if (
+    BLOCKED_EXTENSIONS.includes(path.extname(fullPath).toLowerCase()) ||
+    baseName === 'server.js' ||
+    baseName.startsWith('.') ||
+    fullPath.includes(path.sep + 'node_modules' + path.sep)
+  ) {
+    res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end('<h1>404 - Not Found</h1>');
     return;
   }
 
   fs.stat(fullPath, (err, stats) => {
     if (err || !stats.isFile()) {
       res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' });
-      res.end(`<h1>404 - Not Found</h1><p>File not found: ${pathname}</p>`);
+      res.end(`<h1>404 - Not Found</h1><p>File not found: ${pathname.replace(/[<>&]/g, '')}</p>`);
       return;
     }
 
@@ -746,3 +1339,13 @@ server.listen(PORT, () => {
   console.log(`📁 Database: SQLite (${DB_PATH})`);
   console.log(`==================================================\n`);
 });
+
+// Keep the default sports fresh in the background (slowly, to respect the free limit)
+async function warmExternalFeed() {
+  for (const sp of EXT_DEFAULT_SPORTS) {
+    try { await loadExternalSport(sp); } catch (e) { console.warn('Fixture refresh failed for', sp, e.message); }
+    await sleep(25000);
+  }
+}
+setTimeout(warmExternalFeed, 10000).unref();
+setInterval(warmExternalFeed, EXT_TTL_MS + 60000).unref();
