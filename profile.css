@@ -25,11 +25,11 @@
   position: relative;
 }
 
-.cover-overlay {
+/* .cover-overlay {
   position: absolute;
   inset: 0;
   background: linear-gradient(135deg, #10b981 0%, #065f46 55%, #0a1a14 100%);
-}
+} */
 
 .profile-avatar-row {
   display: flex;
