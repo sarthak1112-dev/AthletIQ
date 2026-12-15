@@ -7,8 +7,8 @@
   "description": "AthletIQ - The Sports Networking App",
   "main": "server.js",
   "scripts": {
-  "start": "node --env-file=otpMail.env server.js",
-  "dev": "node --env-file=otpMail.env --watch server.js"
+  "start": "node server.js",
+  "dev": "node --watch server.js"
     
   },
   "keywords": [
