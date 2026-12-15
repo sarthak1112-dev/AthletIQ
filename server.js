@@ -13,11 +13,12 @@ const dns = require('node:dns').promises;
 const { DatabaseSync } = require('node:sqlite');
 const { initializeApp, cert } = require('firebase-admin/app');
 const { getAuth } = require('firebase-admin/auth');
-const nodemailer = require('nodemailer');
 
 // --- Firebase Admin SDK (used to verify Google sign-in tokens) ---
 let firebaseReady = false;
-const serviceAccountPath = path.join(__dirname, 'serviceAccountKey.json');
+const serviceAccountPath = fs.existsSync('/etc/secrets/serviceAccountKey.json')
+  ? '/etc/secrets/serviceAccountKey.json'
+  : path.join(__dirname, 'serviceAccountKey.json');
 if (fs.existsSync(serviceAccountPath)) {
   try {
     initializeApp({ credential: cert(require(serviceAccountPath)) });
@@ -30,23 +31,27 @@ if (fs.existsSync(serviceAccountPath)) {
   console.log('⚠️ serviceAccountKey.json not found. Google sign-in is disabled until it is added.');
 }
 
-// --- Email sender (used for signup verification codes) ---
-// Set SMTP_USER and SMTP_PASS in the .env file (for Gmail use an App Password).
-let transporter = null;
-const smtpHost = process.env.SMTP_HOST || 'smtp.gmail.com';
-const smtpPort = parseInt(process.env.SMTP_PORT || '587', 10);
-const smtpUser = process.env.SMTP_USER || '';
-const smtpPass = (process.env.SMTP_PASS || '').replace(/\s+/g, '');
-if (smtpUser && smtpPass) {
-  transporter = nodemailer.createTransport({
-    host: smtpHost,
-    port: smtpPort,
-    secure: smtpPort === 465,
-    auth: { user: smtpUser, pass: smtpPass }
-  });
-  console.log('📧 Email sender configured for', smtpUser);
+// --- Email sender (Resend) ---
+const RESEND_API_KEY = process.env.RESEND_API_KEY || '';
+const MAIL_FROM = process.env.MAIL_FROM || 'AthletIQ <onboarding@resend.dev>';
+if (RESEND_API_KEY) {
+  console.log('📧 Resend email sender configured.');
 } else {
-  console.log('⚠️ SMTP_USER / SMTP_PASS not set. Signup verification emails are disabled until they are added to .env.');
+  console.log('⚠️ RESEND_API_KEY not set. Verification emails are disabled.');
+}
+
+async function sendMail({ to, subject, text, html }) {
+  const r = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${RESEND_API_KEY}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ from: MAIL_FROM, to: [to], subject, text, html })
+  });
+  if (!r.ok) {
+    throw new Error(`Resend ${r.status}: ${await r.text()}`);
+  }
 }
 
 const PORT = process.env.PORT || 3000;
@@ -494,7 +499,7 @@ const server = http.createServer(async (req, res) => {
       if (!EMAIL_RE.test(cleanEmail)) {
         return sendJson(res, 400, { error: 'Enter a valid email address.' });
       }
-      if (!transporter) {
+      if (!RESEND_API_KEY) {
         return sendJson(res, 503, { error: 'Email verification is not set up on the server yet.' });
       }
       if (!(await hasValidEmailMx(cleanEmail))) {
@@ -549,8 +554,8 @@ const server = http.createServer(async (req, res) => {
       );
 
       try {
-        await transporter.sendMail({
-          from: `"AthletIQ" <${smtpUser}>`,
+        await sendMail({
+       
           to: cleanEmail,
           subject: 'Your AthletIQ verification code',
           text: `Your AthletIQ verification code is ${code}\n\nIt expires in ${OTP_TTL_MIN} minutes. If you didn't try to create an account, you can ignore this email.`,
@@ -652,7 +657,7 @@ const server = http.createServer(async (req, res) => {
       if (!EMAIL_RE.test(cleanEmail)) {
         return sendJson(res, 400, { error: 'Enter a valid email address.' });
       }
-      if (!transporter) {
+      if (!RESEND_API_KEY) {
         return sendJson(res, 503, { error: 'Email sending is not set up on the server yet.' });
       }
 
@@ -692,8 +697,8 @@ const server = http.createServer(async (req, res) => {
       `).run(cleanEmail, hashCode(cleanEmail, code), expiresAt, sendCount, windowStart, nowIso);
 
       try {
-        await transporter.sendMail({
-          from: `"AthletIQ" <${smtpUser}>`,
+        await sendMail({
+        
           to: cleanEmail,
           subject: 'Your AthletIQ password reset code',
           text: `Your AthletIQ password reset code is ${code}\n\nIt expires in ${OTP_TTL_MIN} minutes. If you didn't ask to reset your password, you can ignore this email and your password will stay the same.`,
