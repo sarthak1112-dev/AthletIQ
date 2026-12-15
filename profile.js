@@ -13,6 +13,7 @@
     const profName = document.getElementById("profName");
     const profRole = document.getElementById("profRole");
     const profGender = document.getElementById("profGender");
+    const profAge = document.getElementById("profAge");
     const profSport = document.getElementById("profSport");
     const profPosition = document.getElementById("profPosition");
     const profLocation = document.getElementById("profLocation");
@@ -37,6 +38,7 @@
     const editName = document.getElementById("editName");
     const editRole = document.getElementById("editRole");
     const editGender = document.getElementById("editGender");
+    const editAge = document.getElementById("editAge");
     const editSport = document.getElementById("editSport");
     if (window.AthletIQ_Sports && editSport) {
         window.AthletIQ_Sports.populateSelect(editSport, { includeEmpty: true, emptyLabel: "Select Sport / Esport" });
@@ -99,6 +101,15 @@
                 profGender.hidden = false;
             } else {
                 profGender.hidden = true;
+            }
+        }
+
+        if (profAge) {
+            if (account.age) {
+                profAge.textContent = account.age + " yrs";
+                profAge.hidden = false;
+            } else {
+                profAge.hidden = true;
             }
         }
 
@@ -212,6 +223,7 @@
             editName.value = account.name || "";
             editRole.value = account.role || "player";
             if (editGender) editGender.value = account.gender || "";
+            if (editAge) editAge.value = account.age || "";
             editSport.value = account.sport || "";
             editPosition.value = account.position || "";
             editHeight.value = account.height || "";
@@ -239,6 +251,14 @@
                 account.name = name;
                 account.role = editRole.value;
                 if (editGender) account.gender = editGender.value;
+                if (editAge) {
+                    const ageNum = parseInt(editAge.value, 10);
+                    if (editAge.value && (isNaN(ageNum) || ageNum < 5 || ageNum > 100)) {
+                        alert("Please enter a valid age between 5 and 100.");
+                        return;
+                    }
+                    if (editAge.value) account.age = ageNum;
+                }
                 account.sport = editSport.value.trim();
                 account.position = editPosition.value.trim();
                 account.height = editHeight.value.trim();
