@@ -31,26 +31,33 @@ if (fs.existsSync(serviceAccountPath)) {
   console.log('⚠️ serviceAccountKey.json not found. Google sign-in is disabled until it is added.');
 }
 
-// --- Email sender (Resend) ---
-const RESEND_API_KEY = process.env.RESEND_API_KEY || '';
-const MAIL_FROM = process.env.MAIL_FROM || 'AthletIQ <onboarding@resend.dev>';
-if (RESEND_API_KEY) {
-  console.log('📧 Resend email sender configured.');
+// --- Email sender (Brevo) ---
+const BREVO_API_KEY = process.env.BREVO_API_KEY || '';
+const BREVO_SENDER_EMAIL = process.env.BREVO_SENDER_EMAIL || '';
+if (BREVO_API_KEY && BREVO_SENDER_EMAIL) {
+  console.log('📧 Brevo email sender configured.');
 } else {
-  console.log('⚠️ RESEND_API_KEY not set. Verification emails are disabled.');
+  console.log('⚠️ BREVO_API_KEY or BREVO_SENDER_EMAIL not set. Verification emails are disabled.');
 }
 
 async function sendMail({ to, subject, text, html }) {
-  const r = await fetch('https://api.resend.com/emails', {
+  const r = await fetch('https://api.brevo.com/v3/smtp/email', {
     method: 'POST',
     headers: {
-      Authorization: `Bearer ${RESEND_API_KEY}`,
-      'Content-Type': 'application/json'
+      'api-key': BREVO_API_KEY,
+      'Content-Type': 'application/json',
+      Accept: 'application/json'
     },
-    body: JSON.stringify({ from: MAIL_FROM, to: [to], subject, text, html })
+    body: JSON.stringify({
+      sender: { name: 'AthletIQ', email: BREVO_SENDER_EMAIL },
+      to: [{ email: to }],
+      subject,
+      textContent: text,
+      htmlContent: html
+    })
   });
   if (!r.ok) {
-    throw new Error(`Resend ${r.status}: ${await r.text()}`);
+    throw new Error(`Brevo ${r.status}: ${await r.text()}`);
   }
 }
 
@@ -499,7 +506,7 @@ const server = http.createServer(async (req, res) => {
       if (!EMAIL_RE.test(cleanEmail)) {
         return sendJson(res, 400, { error: 'Enter a valid email address.' });
       }
-      if (!RESEND_API_KEY) {
+      if (!BREVO_API_KEY || !BREVO_SENDER_EMAIL) {
         return sendJson(res, 503, { error: 'Email verification is not set up on the server yet.' });
       }
       if (!(await hasValidEmailMx(cleanEmail))) {
