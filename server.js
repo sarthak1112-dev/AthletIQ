@@ -664,7 +664,7 @@ const server = http.createServer(async (req, res) => {
       if (!EMAIL_RE.test(cleanEmail)) {
         return sendJson(res, 400, { error: 'Enter a valid email address.' });
       }
-      if (!RESEND_API_KEY) {
+      if (!BREVO_API_KEY || !BREVO_SENDER_EMAIL) {
         return sendJson(res, 503, { error: 'Email sending is not set up on the server yet.' });
       }
 
