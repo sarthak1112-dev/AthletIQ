@@ -18,6 +18,7 @@
   const filterSearch = document.getElementById('filterEventSearch');
   const filterEventDateStart = document.getElementById('filterEventDateStart');
   const filterEventDateEnd = document.getElementById('filterEventDateEnd');
+  const filterEventCity = document.getElementById('filterEventCity');
   const eventsGrid = document.getElementById('eventsGrid');
 
   const hostModal = document.getElementById('hostEventModal');
@@ -72,17 +73,15 @@
 
   let allEvents = [];
 
-  /* ---------- Outside fixtures (free feed from the server) ---------- */
+  /* ---------- Outside fixtures (free feed from the server, India only) ---------- */
   let extEvents = [];
   let extState = { loaded: false };
   let extSeq = 0;
   let extTimer = null;
   let extQueryUsesTypedText = false;
 
-  // What sport should we look up outside? The typed text wins, otherwise the dropdown.
+  // The sport to look up outside comes only from the sport dropdown.
   function extQuery() {
-    const typed = (filterSearch.value || '').trim();
-    if (/^[A-Za-z][A-Za-z\s-]{2,29}$/.test(typed)) return { q: typed, typed: true };
     const picked = filterSport.value;
     if (picked && picked !== 'all') return { q: picked, typed: false };
     return { q: '', typed: false };
@@ -92,7 +91,13 @@
     const { q, typed } = extQuery();
     const seq = ++extSeq;
     try {
-      const res = await fetch('/api/external-events?sport=' + encodeURIComponent(q || 'all'));
+      const params = new URLSearchParams({ sport: q || 'all' });
+      const city = (filterEventCity.value || '').trim();
+      if (city) params.set('city', city);
+      if (filterEventDateStart.value) params.set('from', filterEventDateStart.value);
+      if (filterEventDateEnd.value) params.set('to', filterEventDateEnd.value);
+
+      const res = await fetch('/api/external-events?' + params.toString());
       const data = await res.json();
       if (seq !== extSeq) return;
       extEvents = res.ok && Array.isArray(data.events) ? data.events : [];
@@ -132,21 +137,20 @@
     if (extState.busy) return 'Live fixtures are busy right now. Try again in a minute.';
     if (extState.failed) return 'Could not load live fixtures right now.';
     if (extState.warming && !extEvents.length) return 'Loading live fixtures… check back in a minute.';
-    if (extState.q) return 'No upcoming fixtures found for “' + extState.q + '” on the free data source. Try a sport like cricket, football or basketball.';
-    return 'No upcoming fixtures right now.';
+    if (extState.q) return 'No fixtures in India found for “' + extState.q + '” in the next 7 days on the free data source.';
+    return 'No fixtures in India found for these filters in the next 7 days.';
   }
 
   function renderEvents() {
     const q = (filterSearch.value || '').trim().toLowerCase();
+    const city = (filterEventCity.value || '').trim().toLowerCase();
     const dateStart = filterEventDateStart ? filterEventDateStart.value : '';
     const dateEnd = filterEventDateEnd ? filterEventDateEnd.value : '';
-    const locationFilter = 'India'; // Filter by India only
 
+    // Community events (hosted on AthletIQ): filter by city/state text and date range
     const filtered = allEvents.filter(ev => {
-      // Filter by India only
-      const locationMatches = locationFilter ? (ev.location || '').toLowerCase().includes(locationFilter.toLowerCase()) : true;
+      const locationMatches = city ? (ev.location || '').toLowerCase().includes(city) : true;
 
-      // Filter by date range
       const eventDate = ev.eventDate ? new Date(ev.eventDate) : null;
       let dateMatches = true;
       if (dateStart || dateEnd) {
@@ -209,7 +213,7 @@
       const capText = ev.maxParticipants > 0 ? `${ev.attendeeCount}/${ev.maxParticipants}` : `${ev.attendeeCount}`;
 
       // Official link
-      const officialLink = ev.eventUrl ? `<a href="${esc(ev.eventUrl)}" target="_blank" style="color:var(--green-primary); text-decoration:underline;">Official Link</a>` : '';
+      const officialLink = ev.eventUrl ? `<a href="${esc(ev.eventUrl)}" target="_blank" rel="noopener noreferrer" style="color:var(--green-primary); text-decoration:underline;">Official Link</a>` : '';
 
       card.innerHTML = `
         <div>
@@ -263,8 +267,8 @@
     if (showExternal) {
       const head = document.createElement('div');
       head.className = 'events-section-title';
-      head.innerHTML = '<i class="fa-solid fa-satellite-dish"></i> Live fixtures from around the world' +
-        '<span class="events-section-sub">Free data from TheSportsDB, refreshed hourly</span>';
+      head.innerHTML = '<i class="fa-solid fa-satellite-dish"></i> Live fixtures in India' +
+        '<span class="events-section-sub">Free data from TheSportsDB, next 7 days, refreshed hourly</span>';
       eventsGrid.appendChild(head);
 
       if (externals.length === 0) {
@@ -322,9 +326,13 @@
     }
   };
 
+  // Filters: sport / type reload from the server, text and date filters re-render instantly
   filterSport.onchange = () => { loadEvents(); scheduleExternal(); };
   filterType.onchange = () => { loadEvents(); };
-  filterSearch.oninput = () => { renderEvents(); scheduleExternal(); };
+  filterSearch.oninput = () => { renderEvents(); };
+  filterEventCity.oninput = () => { renderEvents(); scheduleExternal(); };
+  filterEventDateStart.onchange = () => { renderEvents(); scheduleExternal(); };
+  filterEventDateEnd.onchange = () => { renderEvents(); scheduleExternal(); };
 
   loadEvents();
   loadExternal();

@@ -378,7 +378,8 @@ function normalizeExtEvent(e, sport) {
     title,
     sport: e.strSport || sport,
     league: e.strLeague || '',
-    location: [e.strVenue, e.strCity, e.strCountry].filter(Boolean).join(', ') || e.strLeague || 'To be announced',
+    country: e.strCountry || '',
+    city: e.strCity || '',
     startsAt: new Date(ms).toISOString()
   };
 }
@@ -1258,11 +1259,31 @@ const server = http.createServer(async (req, res) => {
     db.prepare('DELETE FROM events WHERE id = ?').run(id);
     return sendJson(res, 200, { success: true });
   }
+  function filterExternalEvents(events, { city, from, to }) {
+  const fromMs = from ? Date.parse(from + 'T00:00:00+05:30') : NaN;
+  const toMs = to ? Date.parse(to + 'T23:59:59+05:30') : NaN;
+  const cityQ = String(city || '').trim().toLowerCase();
+  return events.filter(ev => {
+    const text = [ev.country, ev.city, ev.location, ev.league, ev.title].join(' ').toLowerCase();
+    if (!/\bindia(n)?\b/.test(text)) return false;   // India only (won't match Indiana)
+    if (cityQ && !text.includes(cityQ)) return false;
+    const t = Date.parse(ev.startsAt);
+    if (Number.isFinite(fromMs) && t < fromMs) return false;
+    if (Number.isFinite(toMs) && t > toMs) return false;
+    return true;
+  });
+}
 
   // --- Outside fixtures (free, cached) ---
   if (req.method === 'GET' && pathname === '/api/external-events') {
     try {
       const raw = (parsedUrl.searchParams.get('sport') || '').trim();
+
+        const filters = {
+        city: parsedUrl.searchParams.get('city') || '',
+        from: parsedUrl.searchParams.get('from') || '',
+        to: parsedUrl.searchParams.get('to') || ''
+      };
 
       if (!raw || raw.toLowerCase() === 'all') {
         const events = [];
@@ -1275,7 +1296,7 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, {
           source: 'TheSportsDB', sport: 'all',
           warming: ready < EXT_DEFAULT_SPORTS.length,
-          events: events.slice(0, 60)
+          events: filterExternalEvents(events, filters).slice(0, 60)
         });
       }
 
@@ -1287,7 +1308,7 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, {
         source: 'TheSportsDB', sport,
         busy: list === null,
-        events: (list || []).slice(0, 60)
+        events: filterExternalEvents(list || [], filters).slice(0, 60)
       });
     } catch (err) {
       return sendJson(res, 500, { error: err.message });
